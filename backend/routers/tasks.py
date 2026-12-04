@@ -1,31 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-from database import get_db
-from jose import JWTError, jwt
-from fastapi.security import OAuth2PasswordBearer
 from datetime import datetime
 from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from database import get_db
+from deps import get_current_user
 import models
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
-
-SECRET_KEY = "devboard-secret-key-change-in-production"
-ALGORITHM = "HS256"
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
-
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        username = payload.get("sub")
-        if username is None:
-            raise HTTPException(status_code=401, detail="Invalid token")
-        user = db.query(models.User).filter(models.User.username == username).first()
-        if user is None:
-            raise HTTPException(status_code=401, detail="User not found")
-        return user
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
 
 def log_activity(db: Session, project_id: int, action: str, task_title: str):
     activity = models.Activity(action=action, task_title=task_title, project_id=project_id)

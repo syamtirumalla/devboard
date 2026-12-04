@@ -1,7 +1,15 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime
+from datetime import datetime, timezone
+
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship
-from datetime import datetime
+
 from database import Base
+
+
+def utc_now() -> datetime:
+    """Return the current timezone-aware UTC datetime."""
+    return datetime.now(timezone.utc)
+
 
 class User(Base):
     __tablename__ = "users"
@@ -9,8 +17,9 @@ class User(Base):
     username = Column(String, unique=True, nullable=False)
     email = Column(String, unique=True, nullable=False)
     hashed_password = Column(String, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
     projects = relationship("Project", back_populates="owner")
+
 
 class Project(Base):
     __tablename__ = "projects"
@@ -18,10 +27,11 @@ class Project(Base):
     title = Column(String, nullable=False)
     description = Column(String)
     owner_id = Column(Integer, ForeignKey("users.id"))
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
     owner = relationship("User", back_populates="projects")
     tasks = relationship("Task", back_populates="project")
     activities = relationship("Activity", back_populates="project")
+
 
 class Task(Base):
     __tablename__ = "tasks"
@@ -29,10 +39,11 @@ class Task(Base):
     title = Column(String, nullable=False)
     description = Column(String)
     status = Column(String, default="todo")
-    due_date = Column(DateTime, nullable=True)
+    due_date = Column(DateTime(timezone=True), nullable=True)
     project_id = Column(Integer, ForeignKey("projects.id"))
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
     project = relationship("Project", back_populates="tasks")
+
 
 class Activity(Base):
     __tablename__ = "activities"
@@ -40,5 +51,5 @@ class Activity(Base):
     action = Column(String, nullable=False)
     task_title = Column(String, nullable=False)
     project_id = Column(Integer, ForeignKey("projects.id"))
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
     project = relationship("Project", back_populates="activities")

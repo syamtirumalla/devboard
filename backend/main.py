@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from config import settings
 from database import engine
 import models
-from routers import auth, projects, tasks, activity
+from routers import activity, auth, projects, tasks
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -10,7 +12,7 @@ app = FastAPI(title="DevBoard API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:5174"],
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
