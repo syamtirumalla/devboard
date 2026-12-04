@@ -1,6 +1,14 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import (
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import relationship
 
 from database import Base
@@ -20,6 +28,9 @@ class User(Base):
     created_at = Column(DateTime(timezone=True), default=utc_now)
     projects = relationship(
         "Project", back_populates="owner", cascade="all, delete-orphan"
+    )
+    memberships = relationship(
+        "ProjectMember", back_populates="user", cascade="all, delete-orphan"
     )
     refresh_tokens = relationship(
         "RefreshToken", back_populates="user", cascade="all, delete-orphan"
@@ -53,12 +64,40 @@ class Project(Base):
     )
     created_at = Column(DateTime(timezone=True), default=utc_now)
     owner = relationship("User", back_populates="projects")
+    members = relationship(
+        "ProjectMember", back_populates="project", cascade="all, delete-orphan"
+    )
     tasks = relationship(
         "Task", back_populates="project", cascade="all, delete-orphan"
     )
     activities = relationship(
         "Activity", back_populates="project", cascade="all, delete-orphan"
     )
+
+
+class ProjectMember(Base):
+    __tablename__ = "project_members"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id", "user_id", name="uq_project_member_project_user"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(
+        Integer,
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role = Column(String(20), nullable=False, default="member")
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+
+    project = relationship("Project", back_populates="members")
+    user = relationship("User", back_populates="memberships")
 
 
 class Task(Base):
@@ -87,5 +126,9 @@ class Activity(Base):
     project_id = Column(
         Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at = Column(DateTime(timezone=True), default=utc_now)
     project = relationship("Project", back_populates="activities")
+    user = relationship("User")

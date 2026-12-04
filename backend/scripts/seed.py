@@ -106,6 +106,13 @@ def seed_demo_data() -> None:
             )
             db.add(project)
             db.flush()
+            db.add(
+                models.ProjectMember(
+                    project_id=project.id,
+                    user_id=user.id,
+                    role="owner",
+                )
+            )
             created_projects.append(project)
 
             for task_title, status, due_offset, task_desc in task_specs:
@@ -152,6 +159,7 @@ def seed_demo_data() -> None:
                         action=action,
                         task_title=task_title,
                         project_id=proj_id,
+                        user_id=user.id,
                         created_at=ts,
                     )
                 )

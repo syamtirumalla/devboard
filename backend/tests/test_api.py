@@ -115,13 +115,36 @@ def test_response_shapes_match_frontend_fields(client, make_user_headers):
 
 
 def test_root_and_health(client):
-    root_res = client.get("/")
+    root_res = client.get("/", headers={"X-Request-ID": "req-root-1"})
     assert root_res.status_code == 200
     assert root_res.json() == {"message": "DevBoard API is running"}
+    assert root_res.headers.get("x-request-id") == "req-root-1"
 
     health_res = client.get("/health")
     assert health_res.status_code == 200
-    assert health_res.json() == {"status": "ok"}
+    assert health_res.json() == {"status": "ok", "database": "ok"}
+    assert health_res.headers.get("x-request-id")
+
+
+def test_health_returns_503_when_database_fails(client):
+    from database import get_db
+    from main import app
+
+    class BrokenSession:
+        def execute(self, *_args, **_kwargs):
+            raise RuntimeError("db down")
+
+    prev = app.dependency_overrides[get_db]
+    app.dependency_overrides[get_db] = lambda: BrokenSession()
+    try:
+        res = client.get("/health")
+        assert res.status_code == 503
+        body = res.json()
+        assert body["code"] == "service_unavailable"
+        assert body["detail"] == "Database unavailable"
+        assert body["request_id"]
+    finally:
+        app.dependency_overrides[get_db] = prev
 
 
 def test_cors_origins_from_env(client):
@@ -657,5 +680,280 @@ def test_seed_demo_data_is_idempotent(db_engine, db_session, monkeypatch):
     users = db_session.query(models.User).filter_by(email="demo@devboard.app").all()
     assert len(users) == 1
     assert db_session.query(models.Project).filter_by(owner_id=users[0].id).count() == 3
+    assert db_session.query(models.ProjectMember).filter_by(user_id=users[0].id, role="owner").count() == 3
     assert db_session.query(models.Task).count() == 25
     assert db_session.query(models.Activity).count() > 60
+
+
+def test_owner_membership_created_automatically_and_member_management(
+    client, make_user_headers
+):
+    owner_hdr = make_user_headers("owner", "owner@example.com")
+    bob_hdr = make_user_headers("bob", "bob@example.com")
+
+    proj = client.post("/projects/", params={"title": "Team Board"}, headers=owner_hdr).json()
+    pid = proj["id"]
+
+    members = client.get(f"/projects/{pid}/members", headers=owner_hdr).json()
+    assert len(members) == 1
+    assert members[0]["username"] == "owner"
+    assert members[0]["role"] == "owner"
+    owner_id = members[0]["user_id"]
+
+    # Invite unknown email -> 404
+    missing = client.post(
+        f"/projects/{pid}/members",
+        json={"email": "nobody@example.com", "role": "viewer"},
+        headers=owner_hdr,
+    )
+    assert missing.status_code == 404
+
+    # Invite bob as viewer -> 201
+    inv = client.post(
+        f"/projects/{pid}/members",
+        json={"email": "bob@example.com", "role": "viewer"},
+        headers=owner_hdr,
+    )
+    assert inv.status_code == 201
+    bob_id = inv.json()["user_id"]
+    assert inv.json()["role"] == "viewer"
+
+    # Duplicate invite -> 400
+    dup = client.post(
+        f"/projects/{pid}/members",
+        json={"email": "bob@example.com", "role": "member"},
+        headers=owner_hdr,
+    )
+    assert dup.status_code == 400
+
+    # Last owner cannot be demoted or removed -> 400
+    assert (
+        client.patch(
+            f"/projects/{pid}/members/{owner_id}",
+            json={"role": "member"},
+            headers=owner_hdr,
+        ).status_code
+        == 400
+    )
+    assert (
+        client.delete(
+            f"/projects/{pid}/members/{owner_id}", headers=owner_hdr
+        ).status_code
+        == 400
+    )
+
+    # Promote bob to member
+    promo = client.patch(
+        f"/projects/{pid}/members/{bob_id}",
+        json={"role": "member"},
+        headers=owner_hdr,
+    )
+    assert promo.status_code == 200
+    assert promo.json()["role"] == "member"
+
+    # Remove bob -> bob loses access (404)
+    rem = client.delete(f"/projects/{pid}/members/{bob_id}", headers=owner_hdr)
+    assert rem.status_code == 200
+    assert client.get(f"/projects/{pid}", headers=bob_hdr).status_code == 404
+    assert (
+        client.patch(
+            f"/projects/{pid}/members/{bob_id}",
+            json={"role": "viewer"},
+            headers=owner_hdr,
+        ).status_code
+        == 404
+    )
+    assert (
+        client.delete(
+            f"/projects/{pid}/members/{bob_id}", headers=owner_hdr
+        ).status_code
+        == 404
+    )
+
+
+def test_viewer_cannot_write_and_member_cannot_change_roles(client, make_user_headers):
+    owner_hdr = make_user_headers("owner", "owner@example.com")
+    member_hdr = make_user_headers("member", "member@example.com")
+    viewer_hdr = make_user_headers("viewer", "viewer@example.com")
+
+    pid = client.post(
+        "/projects/", params={"title": "Shared Board"}, headers=owner_hdr
+    ).json()["id"]
+    task_id = client.post(
+        f"/tasks/{pid}/tasks", params={"title": "Seeded Task"}, headers=owner_hdr
+    ).json()["id"]
+
+    client.post(
+        f"/projects/{pid}/members",
+        json={"email": "member@example.com", "role": "member"},
+        headers=owner_hdr,
+    )
+    client.post(
+        f"/projects/{pid}/members",
+        json={"email": "viewer@example.com", "role": "viewer"},
+        headers=owner_hdr,
+    )
+
+    # Viewer can read projects, tasks, activity, heatmap
+    assert client.get(f"/projects/{pid}", headers=viewer_hdr).status_code == 200
+    assert len(client.get(f"/tasks/{pid}/tasks", headers=viewer_hdr).json()) == 1
+    assert len(client.get("/activity/", headers=viewer_hdr).json()) == 1
+    assert client.get("/activity/heatmap", headers=viewer_hdr).json()["total"] == 1
+
+    # Viewer cannot write anything (403)
+    assert (
+        client.put(
+            f"/projects/{pid}", params={"title": "No"}, headers=viewer_hdr
+        ).status_code
+        == 403
+    )
+    assert client.delete(f"/projects/{pid}", headers=viewer_hdr).status_code == 403
+    assert (
+        client.post(
+            f"/tasks/{pid}/tasks", params={"title": "No"}, headers=viewer_hdr
+        ).status_code
+        == 403
+    )
+    assert (
+        client.put(
+            f"/tasks/{pid}/tasks/{task_id}",
+            params={"title": "No", "status": "done"},
+            headers=viewer_hdr,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.delete(
+            f"/tasks/{pid}/tasks/{task_id}", headers=viewer_hdr
+        ).status_code
+        == 403
+    )
+
+    # Member can create/move tasks, and Activity.user_id records who did it
+    m_task = client.post(
+        f"/tasks/{pid}/tasks", params={"title": "Member Task"}, headers=member_hdr
+    )
+    assert m_task.status_code == 200
+    acts = client.get("/activity/", headers=owner_hdr).json()
+    assert acts[0]["task_title"] == "Member Task"
+    assert acts[0]["user_id"] is not None
+    assert acts[0]["user_id"] != acts[1]["user_id"]
+
+    # Member cannot change roles, invite, remove members, or edit/delete project (403)
+    members = client.get(f"/projects/{pid}/members", headers=member_hdr).json()
+    viewer_id = [m["user_id"] for m in members if m["role"] == "viewer"][0]
+    assert (
+        client.patch(
+            f"/projects/{pid}/members/{viewer_id}",
+            json={"role": "member"},
+            headers=member_hdr,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/projects/{pid}/members",
+            json={"email": "other@example.com", "role": "viewer"},
+            headers=member_hdr,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.delete(
+            f"/projects/{pid}/members/{viewer_id}", headers=member_hdr
+        ).status_code
+        == 403
+    )
+    assert (
+        client.put(
+            f"/projects/{pid}", params={"title": "No"}, headers=member_hdr
+        ).status_code
+        == 403
+    )
+
+
+def test_pagination_filtering_and_error_envelope(client, make_user_headers):
+    headers = make_user_headers("paguser", "pag@example.com")
+
+    for title in ("Alpha Board", "Beta Board", "Gamma Board"):
+        res = client.post(
+            "/projects/", params={"title": title, "description": f"{title} desc"}, headers=headers
+        )
+        assert res.status_code == 200
+
+    # Project pagination & search
+    p_page = client.get("/projects/", params={"limit": 2, "offset": 1}, headers=headers)
+    assert p_page.status_code == 200
+    assert p_page.headers["x-total-count"] == "3"
+    assert [p["title"] for p in p_page.json()] == ["Beta Board", "Gamma Board"]
+
+    p_search = client.get("/projects/", params={"search": "beta"}, headers=headers)
+    assert p_search.status_code == 200
+    assert [p["title"] for p in p_search.json()] == ["Beta Board"]
+
+    pid = p_search.json()[0]["id"]
+    t1 = client.post(
+        f"/tasks/{pid}/tasks",
+        params={"title": "Fix login bug", "due_date": "2026-12-05T00:00:00Z"},
+        headers=headers,
+    ).json()["id"]
+    t2 = client.post(
+        f"/tasks/{pid}/tasks",
+        params={"title": "Write docs", "due_date": "2026-12-15T00:00:00Z"},
+        headers=headers,
+    ).json()["id"]
+    client.post(
+        f"/tasks/{pid}/tasks",
+        params={"title": "Deploy release", "due_date": "2026-12-25T00:00:00Z"},
+        headers=headers,
+    )
+    client.put(
+        f"/tasks/{pid}/tasks/{t2}",
+        params={"title": "Write docs", "status": "done"},
+        headers=headers,
+    )
+
+    # Task pagination boundaries
+    t_page = client.get(
+        f"/tasks/{pid}/tasks", params={"limit": 2, "offset": 1}, headers=headers
+    )
+    assert t_page.status_code == 200
+    assert t_page.headers["x-total-count"] == "3"
+    assert len(t_page.json()) == 2
+
+    # Filter by status, due range, and search
+    assert len(
+        client.get(f"/tasks/{pid}/tasks", params={"status": "done"}, headers=headers).json()
+    ) == 1
+    ranged = client.get(
+        f"/tasks/{pid}/tasks",
+        params={"due_from": "2026-12-04T00:00:00Z", "due_to": "2026-12-10T00:00:00Z"},
+        headers=headers,
+    ).json()
+    assert [t["id"] for t in ranged] == [t1]
+    searched = client.get(
+        f"/tasks/{pid}/tasks", params={"search": "docs"}, headers=headers
+    ).json()
+    assert [t["id"] for t in searched] == [t2]
+
+    # Validation errors return consistent 422 envelope with request_id
+    for bad_params in (
+        {"limit": 0},
+        {"limit": 101},
+        {"offset": -1},
+        {"status": "unknown"},
+        {"due_from": "2026-12-20T00:00:00Z", "due_to": "2026-12-10T00:00:00Z"},
+    ):
+        bad = client.get(f"/tasks/{pid}/tasks", params=bad_params, headers=headers)
+        assert bad.status_code == 422
+        err_json = bad.json()
+        assert err_json["code"] == "validation_error"
+        assert "detail" in err_json
+        assert err_json["request_id"]
+        assert bad.headers.get("x-request-id") == err_json["request_id"]
+
+    # 404 error envelope
+    not_found = client.get("/projects/999999", headers=headers)
+    assert not_found.status_code == 404
+    assert not_found.json()["code"] == "http_404"
+    assert not_found.json()["request_id"]

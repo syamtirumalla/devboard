@@ -40,3 +40,36 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
+
+def get_project_membership(
+    project_id: int,
+    db: Session,
+    current_user: models.User,
+    allowed_roles: tuple[str, ...] | None = None,
+) -> tuple[models.Project, models.ProjectMember]:
+    """Return (project, membership) or raise 404 (non-member) / 403 (insufficient role)."""
+    row = (
+        db.query(models.Project, models.ProjectMember)
+        .join(
+            models.ProjectMember,
+            models.ProjectMember.project_id == models.Project.id,
+        )
+        .filter(
+            models.Project.id == project_id,
+            models.ProjectMember.user_id == current_user.id,
+        )
+        .first()
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found",
+        )
+    project, membership = row
+    if allowed_roles is not None and membership.role not in allowed_roles:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions",
+        )
+    return project, membership

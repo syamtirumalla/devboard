@@ -6,8 +6,8 @@ Branch: `feat/industry-standard` (branched from `fix/response-models-and-pytest`
 |------|-------------|--------|--------|--------------------------|-----------------|
 | 0 | Baseline checks (response shape pinning, SECRET_KEY strength, ESLint) | done | `b85f8f3` | 15 passed (96% whole backend) | eslint 0 err, build ok |
 | 1 | Security (slowapi rate limiting, refresh token rotation/logout, frontend 401 queue) | done | `a96bda2` | 21 passed (96% whole backend) | eslint 0 err, build ok |
-| 2 | PostgreSQL, Alembic migrations, seed script, Postgres test run | done | pending-commit | 23 passed SQLite (96% whole backend) + 23 passed Postgres | eslint 0 err, build ok |
-| 3 | ProjectMember RBAC, pagination/filtering, logging, DB healthcheck | pending | - | - | - |
+| 2 | PostgreSQL, Alembic migrations, seed script, Postgres test run | done | `9c10fc1` | 23 passed SQLite (96% whole backend) + 23 passed Postgres | eslint 0 err, build ok |
+| 3 | ProjectMember RBAC, pagination/filtering, logging, DB healthcheck | done | pending-commit | 27 passed SQLite (96% whole backend) + 27 passed Postgres | eslint 0 err, build ok |
 | 4 | Real-time per-project WebSockets & client reconnect/cache sync | pending | - | - | - |
 | 5 | Frontend TypeScript migration, TanStack Query, Vitest + RTL | pending | - | - | - |
 | 6 | Visual redesign (design tokens, dark/light, Radix, dnd-kit, responsive) | pending | - | - | - |
