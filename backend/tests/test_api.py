@@ -5,7 +5,9 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
 from jose import jwt
+from starlette.websockets import WebSocketDisconnect
 
 import models
 from config import settings
@@ -957,3 +959,89 @@ def test_pagination_filtering_and_error_envelope(client, make_user_headers):
     assert not_found.status_code == 404
     assert not_found.json()["code"] == "http_404"
     assert not_found.json()["request_id"]
+
+
+def test_websocket_rejects_unauthenticated_and_non_members(client, make_user_headers):
+    owner_hdr = make_user_headers("wsowner", "wsowner@example.com")
+    stranger_hdr = make_user_headers("wsstranger", "wsstranger@example.com")
+    pid = client.post(
+        "/projects/", params={"title": "WS Project"}, headers=owner_hdr
+    ).json()["id"]
+
+    # Missing token -> rejected
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(f"/ws/projects/{pid}"):
+            pass
+
+    # Invalid token -> rejected
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(f"/ws/projects/{pid}?token=invalid.jwt"):
+            pass
+
+    # Authenticated non-member -> rejected
+    stranger_token = stranger_hdr["Authorization"].split(" ", 1)[1]
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(f"/ws/projects/{pid}?token={stranger_token}"):
+            pass
+
+
+def test_websocket_broadcasts_task_events_to_both_members(client, make_user_headers):
+    owner_hdr = make_user_headers("wsalice", "wsalice@example.com")
+    member_hdr = make_user_headers("wsbob", "wsbob@example.com")
+
+    pid = client.post(
+        "/projects/", params={"title": "Live Board"}, headers=owner_hdr
+    ).json()["id"]
+    client.post(
+        f"/projects/{pid}/members",
+        json={"email": "wsbob@example.com", "role": "member"},
+        headers=owner_hdr,
+    )
+
+    alice_token = owner_hdr["Authorization"].split(" ", 1)[1]
+    bob_token = member_hdr["Authorization"].split(" ", 1)[1]
+
+    with client.websocket_connect(f"/ws/projects/{pid}?token={alice_token}") as ws_a:
+        with client.websocket_connect(f"/ws/projects/{pid}?token={bob_token}") as ws_b:
+            ws_a.send_text("ping")
+            assert ws_a.receive_text() == "pong"
+
+            # Create broadcasts to both
+            created = client.post(
+                f"/tasks/{pid}/tasks",
+                params={"title": "Realtime Task"},
+                headers=owner_hdr,
+            ).json()
+            ev_a = ws_a.receive_json()
+            ev_b = ws_b.receive_json()
+            assert ev_a["type"] == "task_created"
+            assert ev_b["type"] == "task_created"
+            assert ev_a["task"]["id"] == created["id"]
+            assert ev_b["task"]["title"] == "Realtime Task"
+
+            # Move broadcasts to both
+            client.put(
+                f"/tasks/{pid}/tasks/{created['id']}",
+                params={"title": "Realtime Task", "status": "done"},
+                headers=member_hdr,
+            )
+            upd_a = ws_a.receive_json()
+            upd_b = ws_b.receive_json()
+            assert upd_a["type"] == "task_updated"
+            assert upd_b["type"] == "task_updated"
+            assert upd_a["task"]["status"] == "done"
+            assert upd_b["task"]["status"] == "done"
+
+            # Delete broadcasts to both
+            client.delete(
+                f"/tasks/{pid}/tasks/{created['id']}",
+                headers=owner_hdr,
+            )
+            del_a = ws_a.receive_json()
+            del_b = ws_b.receive_json()
+            assert del_a == {
+                "type": "task_deleted",
+                "project_id": pid,
+                "task_id": created["id"],
+            }
+            assert del_b == del_a

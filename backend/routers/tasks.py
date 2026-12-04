@@ -9,6 +9,7 @@ from database import get_db
 from deps import get_current_user, get_project_membership
 import models
 import schemas
+from ws_manager import manager
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -43,6 +44,14 @@ def create_task(
     db.add(activity)
     db.commit()
     db.refresh(task)
+    manager.broadcast_from_thread(
+        project_id,
+        {
+            "type": "task_created",
+            "project_id": project_id,
+            "task": schemas.TaskOut.model_validate(task).model_dump(mode="json"),
+        },
+    )
     return task
 
 
@@ -125,6 +134,14 @@ def update_task(
         )
     db.commit()
     db.refresh(task)
+    manager.broadcast_from_thread(
+        project_id,
+        {
+            "type": "task_updated",
+            "project_id": project_id,
+            "task": schemas.TaskOut.model_validate(task).model_dump(mode="json"),
+        },
+    )
     return task
 
 
@@ -154,4 +171,12 @@ def delete_task(
         )
     )
     db.commit()
+    manager.broadcast_from_thread(
+        project_id,
+        {
+            "type": "task_deleted",
+            "project_id": project_id,
+            "task_id": task_id,
+        },
+    )
     return {"message": "Task deleted"}

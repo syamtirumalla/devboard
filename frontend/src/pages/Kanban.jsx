@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import API, { logoutSession } from '../api'
+import { connectProjectSocket } from '../ws'
 
 const COLUMNS = ['todo', 'in_progress', 'done']
 const LABELS = { todo: 'To Do', in_progress: 'In Progress', done: 'Done' }
@@ -38,8 +39,26 @@ export default function Kanban() {
     API.get(`/tasks/${projectId}/tasks`)
       .then(res => { if (active) setTasks(res.data) })
       .catch(() => { if (active) navigate('/dashboard') })
-    return () => { active = false }
-  }, [navigate, projectId])
+    const disconnect = connectProjectSocket(projectId, {
+      onMessage: (event) => {
+        if (!active) return
+        if (event.type === 'task_created' && event.task) {
+          setTasks(prev => prev.some(t => t.id === event.task.id) ? prev : [...prev, event.task])
+        } else if (event.type === 'task_updated' && event.task) {
+          setTasks(prev => prev.map(t => t.id === event.task.id ? event.task : t))
+        } else if (event.type === 'task_deleted') {
+          setTasks(prev => prev.filter(t => t.id !== event.task_id))
+        }
+      },
+      onReconnect: () => {
+        if (active) fetchTasks()
+      },
+    })
+    return () => {
+      active = false
+      disconnect()
+    }
+  }, [fetchTasks, navigate, projectId])
 
   const createTask = async () => {
     if (!newTask) return

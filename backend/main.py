@@ -16,7 +16,7 @@ from config import settings
 from database import get_db
 from limiter import limiter
 import schemas
-from routers import activity, auth, projects, tasks
+from routers import activity, auth, projects, tasks, ws
 
 logger = logging.getLogger("devboard.api")
 if not logger.handlers:
@@ -121,6 +121,7 @@ app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(tasks.router)
 app.include_router(activity.router)
+app.include_router(ws.router)
 
 
 @app.get("/", response_model=schemas.MessageOut)

@@ -18,8 +18,11 @@ A full-stack project management tool with Kanban board.
 - User registration and login with JWT authentication
 - Create and manage projects
 - Kanban board with To Do / In Progress / Done columns
-- JWT protected REST API with 15+ endpoints
+- JWT protected REST API + per-project WebSocket updates
 - Password hashing with bcrypt
+
+## Real-Time Architecture Note
+Per-project WebSocket broadcasts (`/ws/projects/{project_id}`) use an in-memory connection registry (`ProjectConnectionManager`). This works on a single backend instance/worker; scaling horizontally across multiple backend instances or Uvicorn workers would require a shared pub/sub broker (such as Redis pub/sub) to fan out events across processes.
 
 ## 📁 Project Structure
 ```

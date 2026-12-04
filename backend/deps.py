@@ -10,11 +10,8 @@ import models
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
-def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db),
-) -> models.User:
-    """Decode JWT bearer token and return the authenticated User."""
+def authenticate_token(token: str, db: Session) -> models.User:
+    """Validate a JWT access token and return the matching User or raise 401."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Invalid token",
@@ -40,6 +37,14 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
+
+def get_current_user(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> models.User:
+    """Decode JWT bearer token and return the authenticated User."""
+    return authenticate_token(token, db)
 
 
 def get_project_membership(
