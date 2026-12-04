@@ -9,6 +9,7 @@ from jose import jwt
 
 import models
 from config import settings
+from routers.auth import hash_refresh_token
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -156,6 +157,183 @@ def test_register_and_login_success(client):
     login_data = login.json()
     assert login_data["token_type"] == "bearer"
     assert login_data["access_token"]
+    assert login_data["refresh_token"]
+
+
+def test_login_rate_limit_429_respects_x_forwarded_for(client, monkeypatch):
+    monkeypatch.setattr(settings, "RATE_LIMIT_LOGIN", "2/minute")
+    client.post(
+        "/auth/register",
+        json={"username": "rluser", "email": "rl@example.com", "password": "pw123"},
+    )
+
+    hdr_ip1 = {"X-Forwarded-For": "203.0.113.10, 10.0.0.1"}
+    r1 = client.post(
+        "/auth/login",
+        data={"username": "rluser", "password": "wrong"},
+        headers=hdr_ip1,
+    )
+    r2 = client.post(
+        "/auth/login",
+        data={"username": "rluser", "password": "wrong"},
+        headers=hdr_ip1,
+    )
+    r3 = client.post(
+        "/auth/login",
+        data={"username": "rluser", "password": "wrong"},
+        headers=hdr_ip1,
+    )
+    assert r1.status_code == 401
+    assert r2.status_code == 401
+    assert r3.status_code == 429
+
+    # Different client IP in X-Forwarded-For has its own bucket.
+    r_other = client.post(
+        "/auth/login",
+        data={"username": "rluser", "password": "pw123"},
+        headers={"X-Forwarded-For": "203.0.113.11"},
+    )
+    assert r_other.status_code == 200
+
+
+def test_register_rate_limit_429(client, monkeypatch):
+    monkeypatch.setattr(settings, "RATE_LIMIT_REGISTER", "2/minute")
+    hdr = {"X-Forwarded-For": "198.51.100.5"}
+
+    r1 = client.post(
+        "/auth/register",
+        json={"username": "u1", "email": "u1@example.com", "password": "pw1"},
+        headers=hdr,
+    )
+    r2 = client.post(
+        "/auth/register",
+        json={"username": "u2", "email": "u2@example.com", "password": "pw2"},
+        headers=hdr,
+    )
+    r3 = client.post(
+        "/auth/register",
+        json={"username": "u3", "email": "u3@example.com", "password": "pw3"},
+        headers=hdr,
+    )
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert r3.status_code == 429
+
+
+def test_refresh_token_rotation_and_hashed_storage(client, db_session):
+    client.post(
+        "/auth/register",
+        json={"username": "rotuser", "email": "rot@example.com", "password": "pw123"},
+    )
+    login = client.post(
+        "/auth/login",
+        data={"username": "rotuser", "password": "pw123"},
+    )
+    assert login.status_code == 200
+    token_1 = login.json()["refresh_token"]
+
+    stored = db_session.query(models.RefreshToken).one()
+    assert stored.token_hash != token_1
+    assert stored.token_hash == hash_refresh_token(token_1)
+    assert stored.revoked_at is None
+
+    refreshed = client.post("/auth/refresh", json={"refresh_token": token_1})
+    assert refreshed.status_code == 200
+    data = refreshed.json()
+    token_2 = data["refresh_token"]
+    assert token_2 != token_1
+    assert data["access_token"]
+
+    # New access token works on protected endpoint.
+    me_projects = client.get(
+        "/projects/",
+        headers={"Authorization": f"Bearer {data['access_token']}"},
+    )
+    assert me_projects.status_code == 200
+
+    db_session.expire_all()
+    rows = db_session.query(models.RefreshToken).order_by(models.RefreshToken.id).all()
+    assert len(rows) == 2
+    assert rows[0].revoked_at is not None
+    assert rows[0].replaced_by_id == rows[1].id
+    assert rows[1].revoked_at is None
+
+
+def test_refresh_token_reuse_rejected_and_revokes_active_tokens(client):
+    client.post(
+        "/auth/register",
+        json={"username": "reuse", "email": "reuse@example.com", "password": "pw123"},
+    )
+    token_1 = client.post(
+        "/auth/login",
+        data={"username": "reuse", "password": "pw123"},
+    ).json()["refresh_token"]
+
+    rot = client.post("/auth/refresh", json={"refresh_token": token_1})
+    assert rot.status_code == 200
+    token_2 = rot.json()["refresh_token"]
+
+    # Reusing rotated token_1 is rejected AND invalidates token_2.
+    reused = client.post("/auth/refresh", json={"refresh_token": token_1})
+    assert reused.status_code == 401
+    assert "reuse" in reused.json()["detail"].lower()
+
+    after_reuse = client.post("/auth/refresh", json={"refresh_token": token_2})
+    assert after_reuse.status_code == 401
+
+
+def test_expired_refresh_and_access_tokens_rejected(client, db_session):
+    client.post(
+        "/auth/register",
+        json={"username": "expuser", "email": "exp@example.com", "password": "pw123"},
+    )
+    refresh_token = client.post(
+        "/auth/login",
+        data={"username": "expuser", "password": "pw123"},
+    ).json()["refresh_token"]
+
+    row = db_session.query(models.RefreshToken).one()
+    row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db_session.commit()
+
+    exp_refresh = client.post("/auth/refresh", json={"refresh_token": refresh_token})
+    assert exp_refresh.status_code == 401
+    assert "expired" in exp_refresh.json()["detail"].lower()
+
+    invalid_refresh = client.post("/auth/refresh", json={"refresh_token": "does-not-exist"})
+    assert invalid_refresh.status_code == 401
+
+    expired_jwt = jwt.encode(
+        {
+            "sub": "expuser",
+            "exp": datetime.now(timezone.utc) - timedelta(minutes=1),
+        },
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+    res = client.get(
+        "/projects/",
+        headers={"Authorization": f"Bearer {expired_jwt}"},
+    )
+    assert res.status_code == 401
+
+
+def test_logout_revokes_refresh_token(client):
+    client.post(
+        "/auth/register",
+        json={"username": "outuser", "email": "out@example.com", "password": "pw123"},
+    )
+    refresh_token = client.post(
+        "/auth/login",
+        data={"username": "outuser", "password": "pw123"},
+    ).json()["refresh_token"]
+
+    out_res = client.post("/auth/logout", json={"refresh_token": refresh_token})
+    assert out_res.status_code == 200
+    assert out_res.json() == {"message": "Logged out"}
+
+    after_logout = client.post("/auth/refresh", json={"refresh_token": refresh_token})
+    assert after_logout.status_code == 401
 
 
 def test_register_duplicate_email(client):

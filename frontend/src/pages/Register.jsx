@@ -24,6 +24,7 @@ export default function Register() {
       form.append('password', password)
       const res = await API.post('/auth/login', form)
       localStorage.setItem('token', res.data.access_token)
+      localStorage.setItem('refresh_token', res.data.refresh_token)
       window.location.href = '/dashboard'
     } catch (err) {
       const detail = err.response?.data?.detail

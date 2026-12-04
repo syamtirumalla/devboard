@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import API from '../api'
+import API, { logoutSession } from '../api'
 
 const COLUMNS = ['todo', 'in_progress', 'done']
 const LABELS = { todo: 'To Do', in_progress: 'In Progress', done: 'Done' }
@@ -61,8 +61,8 @@ export default function Kanban() {
     fetchTasks()
   }
 
-  const logout = () => {
-    localStorage.removeItem('token')
+  const logout = async () => {
+    await logoutSession()
     navigate('/login')
   }
 

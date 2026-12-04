@@ -17,9 +17,13 @@ def get_owned_project_ids(db: Session, current_user: models.User):
 @router.get("/", response_model=list[schemas.ActivityOut])
 def get_recent_activity(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     project_ids = get_owned_project_ids(db, current_user)
-    activities = db.query(models.Activity).filter(
-        models.Activity.project_id.in_(project_ids)
-    ).order_by(models.Activity.created_at.desc()).limit(50).all()
+    activities = (
+        db.query(models.Activity)
+        .filter(models.Activity.project_id.in_(project_ids))
+        .order_by(models.Activity.created_at.desc(), models.Activity.id.desc())
+        .limit(50)
+        .all()
+    )
     return activities
 
 @router.get("/heatmap", response_model=schemas.HeatmapOut)

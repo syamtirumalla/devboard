@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import API from '../api'
+import API, { logoutSession } from '../api'
 
 function timeAgo(dateStr) {
   const diff = (new Date() - new Date(dateStr)) / 1000
@@ -65,8 +65,8 @@ export default function Activity() {
     return () => { active = false }
   }, [navigate])
 
-  const logout = () => {
-    localStorage.removeItem('token')
+  const logout = async () => {
+    await logoutSession()
     navigate('/login')
   }
 

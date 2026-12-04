@@ -19,7 +19,15 @@ os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("CORS_ORIGINS", "https://app.example.com,http://localhost:5173")
 
 from database import Base, get_db  # noqa: E402
+from limiter import limiter  # noqa: E402
 from main import app  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    limiter.reset()
+    yield
+    limiter.reset()
 
 
 @pytest.fixture()

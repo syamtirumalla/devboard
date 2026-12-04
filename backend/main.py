@@ -1,8 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
 from config import settings
 from database import engine
+from limiter import limiter
 import models
 import schemas
 from routers import activity, auth, projects, tasks
@@ -10,6 +13,8 @@ from routers import activity, auth, projects, tasks
 models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="DevBoard API")
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(
     CORSMiddleware,

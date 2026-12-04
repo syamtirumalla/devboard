@@ -4,8 +4,8 @@ Branch: `feat/industry-standard` (branched from `fix/response-models-and-pytest`
 
 | Step | Description | Status | Commit | Backend Tests / Coverage | Frontend Checks |
 |------|-------------|--------|--------|--------------------------|-----------------|
-| 0 | Baseline checks (response shape pinning, SECRET_KEY strength, ESLint) | in_progress | - | 15 passed (96% whole backend) | eslint 0 err, build ok |
-| 1 | Security (slowapi rate limiting, refresh token rotation/logout, frontend 401 queue) | pending | - | - | - |
+| 0 | Baseline checks (response shape pinning, SECRET_KEY strength, ESLint) | done | `b85f8f3` | 15 passed (96% whole backend) | eslint 0 err, build ok |
+| 1 | Security (slowapi rate limiting, refresh token rotation/logout, frontend 401 queue) | done | pending-commit | 21 passed (96% whole backend) | eslint 0 err, build ok |
 | 2 | PostgreSQL, Alembic migrations, seed script, Postgres test run | pending | - | - | - |
 | 3 | ProjectMember RBAC, pagination/filtering, logging, DB healthcheck | pending | - | - | - |
 | 4 | Real-time per-project WebSockets & client reconnect/cache sync | pending | - | - | - |
