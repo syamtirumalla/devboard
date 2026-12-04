@@ -11,6 +11,6 @@ Branch: `feat/industry-standard` (branched from `fix/response-models-and-pytest`
 | 4 | Real-time per-project WebSockets & client reconnect/cache sync | done | `845e449` | 29 passed SQLite (96% whole backend) + 29 passed Postgres | eslint 0 err, build ok |
 | 5 | Frontend TypeScript migration, TanStack Query, Vitest + RTL | done | `1d0668b` | 29 passed (96% whole backend) | eslint 0 err, tsc ok, 7 vitest passed, build ok |
 | 6 | Visual redesign (design tokens, dark/light, Radix, dnd-kit, responsive) | done | `2aa937b` | 30 passed (96% whole backend) | eslint 0 err, tsc ok, 8 vitest passed, build ok, 5 screenshots |
-| 7 | Dockerfiles, docker-compose, GitHub Actions CI | done | pending-commit | ruff ok, 30 passed (96% whole backend), docker compose ok | eslint 0 err, tsc ok, 8 vitest passed, build ok |
-| 8 | Deploy prep (Render start/render.yaml, DEPLOY.md) | pending | - | - | - |
+| 7 | Dockerfiles, docker-compose, GitHub Actions CI | done | `d5b2350` | ruff ok, 30 passed (96% whole backend), docker compose ok | eslint 0 err, tsc ok, 8 vitest passed, build ok |
+| 8 | Deploy prep (Render start/render.yaml, Vercel rewrite, DEPLOY.md) | done | pending-commit | ruff ok, 30 passed (96% whole backend) | eslint 0 err, tsc ok, 8 vitest passed, build ok |
 | 9 | README, final verification report, docs/INTERVIEW_NOTES.md | pending | - | - | - |
