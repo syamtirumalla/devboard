@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     ]
     RATE_LIMIT_LOGIN: str = "10/minute"
     RATE_LIMIT_REGISTER: str = "5/minute"
+    RATE_LIMIT_DEMO: str = "5/minute"
+    DEMO_MODE: bool = False
 
     @field_validator("SECRET_KEY")
     @classmethod

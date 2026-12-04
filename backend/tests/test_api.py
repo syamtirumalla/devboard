@@ -1,3 +1,4 @@
+import logging
 import os
 import subprocess
 import sys
@@ -968,21 +969,37 @@ def test_websocket_rejects_unauthenticated_and_non_members(client, make_user_hea
         "/projects/", params={"title": "WS Project"}, headers=owner_hdr
     ).json()["id"]
 
-    # Missing token -> rejected
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect(f"/ws/projects/{pid}"):
-            pass
+    # Missing / empty auth payload -> closed with 1008
+    with pytest.raises(WebSocketDisconnect) as exc_missing:
+        with client.websocket_connect(f"/ws/projects/{pid}") as ws:
+            ws.send_json({"type": "auth", "token": ""})
+            ws.receive_text()
+    assert exc_missing.value.code == 1008
 
-    # Invalid token -> rejected
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect(f"/ws/projects/{pid}?token=invalid.jwt"):
-            pass
+    # Invalid token in first message -> closed with 1008
+    with pytest.raises(WebSocketDisconnect) as exc_invalid:
+        with client.websocket_connect(f"/ws/projects/{pid}") as ws:
+            ws.send_json({"type": "auth", "token": "invalid.jwt"})
+            ws.receive_text()
+    assert exc_invalid.value.code == 1008
 
-    # Authenticated non-member -> rejected
+    # Authenticated non-member via header -> closed with 1008
     stranger_token = stranger_hdr["Authorization"].split(" ", 1)[1]
-    with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect(f"/ws/projects/{pid}?token={stranger_token}"):
-            pass
+    with pytest.raises(WebSocketDisconnect) as exc_stranger:
+        with client.websocket_connect(
+            f"/ws/projects/{pid}",
+            headers={"Authorization": f"Bearer {stranger_token}"},
+        ) as ws:
+            ws.receive_text()
+    assert exc_stranger.value.code == 1008
+
+    # Legacy query string token alone is no longer accepted
+    owner_token = owner_hdr["Authorization"].split(" ", 1)[1]
+    with pytest.raises(WebSocketDisconnect) as exc_query:
+        with client.websocket_connect(f"/ws/projects/{pid}?token={owner_token}") as ws:
+            ws.send_text("not-json-auth")
+            ws.receive_text()
+    assert exc_query.value.code == 1008
 
 
 def test_websocket_broadcasts_task_events_to_both_members(client, make_user_headers):
@@ -1001,8 +1018,16 @@ def test_websocket_broadcasts_task_events_to_both_members(client, make_user_head
     alice_token = owner_hdr["Authorization"].split(" ", 1)[1]
     bob_token = member_hdr["Authorization"].split(" ", 1)[1]
 
-    with client.websocket_connect(f"/ws/projects/{pid}?token={alice_token}") as ws_a:
-        with client.websocket_connect(f"/ws/projects/{pid}?token={bob_token}") as ws_b:
+    with client.websocket_connect(f"/ws/projects/{pid}") as ws_a:
+        ws_a.send_json({"type": "auth", "token": alice_token})
+        assert ws_a.receive_json() == {"type": "auth_ok", "project_id": pid}
+
+        with client.websocket_connect(
+            f"/ws/projects/{pid}",
+            headers={"Authorization": f"Bearer {bob_token}"},
+        ) as ws_b:
+            assert ws_b.receive_json() == {"type": "auth_ok", "project_id": pid}
+
             ws_a.send_text("ping")
             assert ws_a.receive_text() == "pong"
 
@@ -1047,16 +1072,62 @@ def test_websocket_broadcasts_task_events_to_both_members(client, make_user_head
             assert del_b == del_a
 
 
-def test_auth_me_and_demo_login(client, db_engine, monkeypatch):
+def test_websocket_token_never_appears_in_logs(client, make_user_headers, caplog):
+    owner_hdr = make_user_headers("wslogowner", "wslogowner@example.com")
+    token = owner_hdr["Authorization"].split(" ", 1)[1]
+    pid = client.post(
+        "/projects/", params={"title": "Log Redaction Project"}, headers=owner_hdr
+    ).json()["id"]
+
+    with caplog.at_level(logging.INFO):
+        with client.websocket_connect(f"/ws/projects/{pid}") as ws:
+            ws.send_json({"type": "auth", "token": token})
+            assert ws.receive_json() == {"type": "auth_ok", "project_id": pid}
+
+        # Simulate uvicorn access log and app log carrying query/bearer tokens
+        logging.getLogger("uvicorn.access").info(
+            '127.0.0.1:12345 - "WebSocket /ws/projects/%d?token=%s" [accepted]',
+            pid,
+            token,
+        )
+        logging.getLogger("devboard.api").info(
+            "request path=/ws/projects/%d?token=%s auth=Bearer %s",
+            pid,
+            token,
+            token,
+        )
+
+    assert token not in caplog.text
+    assert "[REDACTED]" in caplog.text
+
+
+def test_demo_mode_disabled_refuses_demo_login(client, db_engine, monkeypatch):
     from sqlalchemy.orm import sessionmaker
 
-    assert client.post("/auth/demo").status_code == 404
-
+    assert settings.DEMO_MODE is False
     TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)
     monkeypatch.setattr(seed_script, "SessionLocal", TestingSession)
     seed_script.seed_demo_data()
 
-    demo_res = client.post("/auth/demo")
+    res = client.post("/auth/demo")
+    assert res.status_code == 403
+    assert "disabled" in res.json()["detail"].lower()
+
+
+def test_auth_me_and_demo_login(client, db_engine, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)
+    monkeypatch.setattr(seed_script, "SessionLocal", TestingSession)
+    seed_script.seed_demo_data()
+    monkeypatch.setattr(settings, "DEMO_MODE", True)
+
+    # Even if a client sends extra user identifiers, only demo@devboard.app gets a token
+    demo_res = client.post(
+        "/auth/demo",
+        params={"email": "victim@example.com"},
+        json={"username": "admin"},
+    )
     assert demo_res.status_code == 200
     demo_tokens = demo_res.json()
     assert demo_tokens["access_token"]
@@ -1078,3 +1149,99 @@ def test_auth_me_and_demo_login(client, db_engine, monkeypatch):
     assert any(p["done_task_count"] > 0 for p in projects)
     assert any(p["overdue_task_count"] > 0 for p in projects)
     assert all(len(p["members"]) == 1 for p in projects)
+
+
+def test_demo_login_rate_limit_429(client, db_engine, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)
+    monkeypatch.setattr(seed_script, "SessionLocal", TestingSession)
+    seed_script.seed_demo_data()
+    monkeypatch.setattr(settings, "DEMO_MODE", True)
+    monkeypatch.setattr(settings, "RATE_LIMIT_DEMO", "2/minute")
+
+    ip_headers = {"X-Forwarded-For": "203.0.113.55"}
+    assert client.post("/auth/demo", headers=ip_headers).status_code == 200
+    assert client.post("/auth/demo", headers=ip_headers).status_code == 200
+    r3 = client.post("/auth/demo", headers=ip_headers)
+    assert r3.status_code == 429
+
+
+def test_demo_user_cannot_change_roles_remove_members_or_delete_others_data(
+    client, db_engine, make_user_headers, monkeypatch
+):
+    from sqlalchemy.orm import sessionmaker
+
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)
+    monkeypatch.setattr(seed_script, "SessionLocal", TestingSession)
+    seed_script.seed_demo_data()
+    monkeypatch.setattr(settings, "DEMO_MODE", True)
+
+    demo_token = client.post("/auth/demo").json()["access_token"]
+    demo_hdr = {"Authorization": f"Bearer {demo_token}"}
+
+    # Give the demo project an additional invited member by creating a third user
+    other_hdr = make_user_headers("demotarget", "demotarget@example.com")
+    other_id = client.get("/auth/me", headers=other_hdr).json()["id"]
+
+    # Check on a demo-owned project
+    demo_projects = client.get("/projects/", headers=demo_hdr).json()
+    demo_pid = demo_projects[0]["id"]
+    invite_res = client.post(
+        f"/projects/{demo_pid}/members",
+        json={"email": "demotarget@example.com", "role": "member"},
+        headers=demo_hdr,
+    )
+    assert invite_res.status_code == 201
+
+    role_res = client.patch(
+        f"/projects/{demo_pid}/members/{other_id}",
+        json={"role": "viewer"},
+        headers=demo_hdr,
+    )
+    assert role_res.status_code == 403
+
+    remove_res = client.delete(
+        f"/projects/{demo_pid}/members/{other_id}",
+        headers=demo_hdr,
+    )
+    assert remove_res.status_code == 403
+
+    demo_me = client.get("/auth/me", headers=demo_hdr).json()
+    demo_id = demo_me["id"]
+
+    # Even if another user grants demo@devboard.app owner access to their project,
+    # demo cannot delete that user's tasks or project.
+    other_pid = client.post(
+        "/projects/", params={"title": "Other User Project"}, headers=other_hdr
+    ).json()["id"]
+    other_task_id = client.post(
+        f"/tasks/{other_pid}/tasks",
+        params={"title": "Protected Task"},
+        headers=other_hdr,
+    ).json()["id"]
+    assert (
+        client.post(
+            f"/projects/{other_pid}/members",
+            json={"email": "demo@devboard.app", "role": "member"},
+            headers=other_hdr,
+        ).status_code
+        == 201
+    )
+    assert (
+        client.patch(
+            f"/projects/{other_pid}/members/{demo_id}",
+            json={"role": "owner"},
+            headers=other_hdr,
+        ).status_code
+        == 200
+    )
+
+    del_task = client.delete(
+        f"/tasks/{other_pid}/tasks/{other_task_id}",
+        headers=demo_hdr,
+    )
+    assert del_task.status_code == 403
+
+    del_proj = client.delete(f"/projects/{other_pid}", headers=demo_hdr)
+    assert del_proj.status_code == 403

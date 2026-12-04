@@ -4,6 +4,7 @@ import { Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { getCurrentUser } from '../api/auth'
 import {
   inviteProjectMember,
   listProjectMembers,
@@ -23,11 +24,19 @@ export default function MembersDialog({ projectId }: MembersDialogProps) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'member' | 'viewer'>('member')
 
+  const currentUserQuery = useQuery({
+    queryKey: queryKeys.currentUser,
+    queryFn: getCurrentUser,
+    enabled: open,
+  })
+
   const membersQuery = useQuery({
     queryKey: queryKeys.projectMembers(projectId),
     queryFn: () => listProjectMembers(Number(projectId)),
     enabled: open && Boolean(projectId),
   })
+
+  const isDemoUser = currentUserQuery.data?.email === 'demo@devboard.app'
 
   const inviteMutation = useMutation({
     mutationFn: () =>
@@ -139,6 +148,12 @@ export default function MembersDialog({ projectId }: MembersDialogProps) {
             </button>
           </form>
 
+          {isDemoUser && (
+            <p className="mb-4 rounded-control border border-border bg-subtle px-3 py-2 text-xs text-muted">
+              Demo account: role changes and member removal are disabled.
+            </p>
+          )}
+
           <ul className="max-h-64 divide-y divide-border overflow-y-auto">
             {members.map((m) => (
               <li
@@ -155,13 +170,14 @@ export default function MembersDialog({ projectId }: MembersDialogProps) {
                   <select
                     aria-label={`Role for ${m.username}`}
                     value={m.role}
+                    disabled={isDemoUser || roleMutation.isPending}
                     onChange={(e) =>
                       roleMutation.mutate({
                         userId: m.user_id,
                         role: e.target.value as MemberRole,
                       })
                     }
-                    className="rounded-control border border-border bg-canvas px-2 py-1 text-xs text-fg"
+                    className="rounded-control border border-border bg-canvas px-2 py-1 text-xs text-fg disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <option value="owner">Owner</option>
                     <option value="member">Member</option>
@@ -170,8 +186,9 @@ export default function MembersDialog({ projectId }: MembersDialogProps) {
                   <button
                     type="button"
                     aria-label={`Remove ${m.username}`}
+                    disabled={isDemoUser || removeMutation.isPending}
                     onClick={() => removeMutation.mutate(m.user_id)}
-                    className="rounded-control p-1.5 text-muted hover:bg-subtle hover:text-red-600 dark:hover:text-red-400"
+                    className="rounded-control p-1.5 text-muted hover:bg-subtle hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-red-400"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 import uuid
 
@@ -18,12 +19,40 @@ from database import get_db
 from limiter import limiter
 from routers import activity, auth, projects, tasks, ws
 
+TOKEN_QUERY_PATTERN = re.compile(
+    r"([?&](?:token|access_token|refresh_token)=)([^&\s\"']+)",
+    re.IGNORECASE,
+)
+BEARER_TOKEN_PATTERN = re.compile(
+    r"(Bearer\s+)([A-Za-z0-9\-._~+/]+=*)",
+    re.IGNORECASE,
+)
+
+
+def mask_sensitive_tokens(value: str) -> str:
+    masked = TOKEN_QUERY_PATTERN.sub(r"\1[REDACTED]", value)
+    return BEARER_TOKEN_PATTERN.sub(r"\1[REDACTED]", masked)
+
+
+class TokenMaskingFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.args:
+            record.msg = mask_sensitive_tokens(record.getMessage())
+            record.args = ()
+        elif isinstance(record.msg, str):
+            record.msg = mask_sensitive_tokens(record.msg)
+        return True
+
+
+_token_mask_filter = TokenMaskingFilter()
 logger = logging.getLogger("devboard.api")
 if not logger.handlers:
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
+for _logger_name in ("devboard.api", "uvicorn.access", "uvicorn.error", "httpx"):
+    logging.getLogger(_logger_name).addFilter(_token_mask_filter)
 
 app = FastAPI(title="DevBoard API")
 app.state.limiter = limiter

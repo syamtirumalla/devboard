@@ -9,6 +9,13 @@ from database import get_db
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
+DEMO_USER_EMAIL = "demo@devboard.app"
+
+
+def is_demo_user(user: models.User) -> bool:
+    """Return True if the authenticated account is the seeded demo user."""
+    return user.email == DEMO_USER_EMAIL
+
 
 def authenticate_token(token: str, db: Session) -> models.User:
     """Validate a JWT access token and return the matching User or raise 401."""

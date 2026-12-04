@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 import models
 import schemas
 from database import get_db
-from deps import get_current_user, get_project_membership
+from deps import get_current_user, get_project_membership, is_demo_user
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -199,6 +199,11 @@ def delete_project(
     project, _ = get_project_membership(
         project_id, db, current_user, allowed_roles=("owner",)
     )
+    if is_demo_user(current_user) and project.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo user cannot delete other users' projects",
+        )
     db.delete(project)
     db.commit()
     return {"message": "Project deleted"}
@@ -271,6 +276,11 @@ def change_member_role(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    if is_demo_user(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo user cannot change member roles",
+        )
     get_project_membership(project_id, db, current_user, allowed_roles=("owner",))
     member = (
         db.query(models.ProjectMember)
@@ -313,6 +323,11 @@ def remove_member(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    if is_demo_user(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo user cannot remove members",
+        )
     get_project_membership(project_id, db, current_user, allowed_roles=("owner",))
     member = (
         db.query(models.ProjectMember)

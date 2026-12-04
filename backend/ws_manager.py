@@ -11,8 +11,7 @@ class ProjectConnectionManager:
     def __init__(self) -> None:
         self._rooms: dict[int, set[WebSocket]] = defaultdict(set)
 
-    async def connect(self, project_id: int, websocket: WebSocket) -> None:
-        await websocket.accept()
+    def add(self, project_id: int, websocket: WebSocket) -> None:
         self._rooms[project_id].add(websocket)
 
     def disconnect(self, project_id: int, websocket: WebSocket) -> None:

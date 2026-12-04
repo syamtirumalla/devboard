@@ -13,4 +13,5 @@ Branch: `feat/industry-standard` (branched from `fix/response-models-and-pytest`
 | 6 | Visual redesign (design tokens, dark/light, Radix, dnd-kit, responsive) | done | `2aa937b` | 30 passed (96% whole backend) | eslint 0 err, tsc ok, 8 vitest passed, build ok, 5 screenshots |
 | 7 | Dockerfiles, docker-compose, GitHub Actions CI | done | `d5b2350` | ruff ok, 30 passed (96% whole backend), docker compose ok | eslint 0 err, tsc ok, 8 vitest passed, build ok |
 | 8 | Deploy prep (Render start/render.yaml, Vercel rewrite, DEPLOY.md) | done | `dcd1af8` | ruff ok, 30 passed (96% whole backend) | eslint 0 err, tsc ok, 8 vitest passed, build ok |
-| 9 | README, final verification report, docs/INTERVIEW_NOTES.md | done | pending-commit | ruff ok, 30 passed SQLite (96% whole backend) + 30 passed Postgres | eslint 0 err, tsc ok, 8 vitest passed, build ok |
+| 9 | README, final verification report, docs/INTERVIEW_NOTES.md | done | `166b88a` | ruff ok, 30 passed SQLite (96% whole backend) + 30 passed Postgres | eslint 0 err, tsc ok, 8 vitest passed, build ok |
+| 10 | Security hardening: DEMO_MODE, demo guards/rate limit, WS first-frame auth & log redaction | done | pending-commit | ruff ok, 34 passed SQLite (96% whole backend) | eslint 0 err, tsc ok, 8 vitest passed, build ok |

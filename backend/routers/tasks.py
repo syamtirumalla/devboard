@@ -1,14 +1,14 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 import models
 import schemas
 from database import get_db
-from deps import get_current_user, get_project_membership
+from deps import get_current_user, get_project_membership, is_demo_user
 from ws_manager import manager
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -152,7 +152,14 @@ def delete_task(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    get_project_membership(project_id, db, current_user, allowed_roles=WRITE_ROLES)
+    project, _ = get_project_membership(
+        project_id, db, current_user, allowed_roles=WRITE_ROLES
+    )
+    if is_demo_user(current_user) and project.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo user cannot delete other users' tasks",
+        )
     task = (
         db.query(models.Task)
         .filter(models.Task.id == task_id, models.Task.project_id == project_id)

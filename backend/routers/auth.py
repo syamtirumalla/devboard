@@ -12,7 +12,7 @@ import models
 import schemas
 from config import settings
 from database import get_db
-from deps import get_current_user
+from deps import DEMO_USER_EMAIL, get_current_user
 from limiter import limiter
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -108,14 +108,19 @@ def login(
 
 
 @router.post("/demo", response_model=schemas.Token)
-@limiter.limit(lambda: settings.RATE_LIMIT_LOGIN)
+@limiter.limit(lambda: settings.RATE_LIMIT_DEMO)
 def login_demo(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    if not settings.DEMO_MODE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo mode is disabled",
+        )
     demo_user = (
         db.query(models.User)
-        .filter(models.User.email == "demo@devboard.app")
+        .filter(models.User.email == DEMO_USER_EMAIL)
         .first()
     )
     if demo_user is None:

@@ -127,3 +127,19 @@ Plain-language explanations of the key engineering decisions made at each step.
 3. **Idempotent demo reset via `python scripts/seed.py`**
    - *Decision:* Design `seed.py` to wipe and recreate only `demo@devboard.app`'s projects/tasks/activities on each run.
    - *Why:* If public visitors mess up or delete the seeded demo boards, re-running one command in Render Shell cleanly restores the workspace without touching other users' accounts.
+
+---
+
+## Security Hardening — Demo Mode & WebSocket Token Handling
+
+1. **Default-off `DEMO_MODE` flag plus server-side demo permission caps**
+   - *Decision:* Keep `DEMO_MODE=false` by default in configuration so `POST /auth/demo` returns `403` in production unless explicitly enabled (for example in local Docker Compose), bind `/auth/demo` strictly to `demo@devboard.app`, rate-limit it separately via `RATE_LIMIT_DEMO`, and block `demo@devboard.app` on the server from changing roles, removing members, or deleting other users' projects and tasks (as well as disabling those controls in `MembersDialog`).
+   - *Why:* One-click demo logins are convenient for reviewers, but anyone clicking the button shares a public account. Gating it behind an off-by-default env flag prevents unintended public access, and enforcing restrictions in the backend routers ensures someone using `curl` or modifying frontend state cannot abuse role/member management or delete another user's shared data.
+
+2. **First-message WebSocket authentication instead of `?token=` URL parameters**
+   - *Decision:* Remove `?token=<jwt>` from the WebSocket URL in the React client, accept the WebSocket handshake on the backend, and require the client to send `{"type": "auth", "token": "<jwt>"}` (or an `Authorization: Bearer` header) within 5 seconds before registering the socket and sending `auth_ok`.
+   - *Why:* Browser `new WebSocket(url)` cannot set custom headers cleanly across browsers, so putting tokens in query strings used to be common — but URLs end up in Uvicorn access logs, reverse proxy logs, and browser history. Moving the token into the first encrypted TLS frame keeps credentials out of URLs; accepting and immediately closing with code `1008` preserves clean auth rejection within the browser WebSocket API's constraints.
+
+3. **Logging redaction filter (`TokenMaskingFilter`) as defense in depth**
+   - *Decision:* Attach a `logging.Filter` across `devboard.api`, `uvicorn.access`, `uvicorn.error`, and `httpx` that masks `token=`, `access_token=`, `refresh_token=`, and `Bearer <token>` values to `[REDACTED]` after string formatting (`record.getMessage()`).
+   - *Why:* Even after moving the frontend to first-message WebSocket auth, old clients, bots, or manual tests might still hit `?token=...`, and `uvicorn.access` receives the raw request line as `%`-formatting arguments. Formatting first inside the filter prevents broken `%` interpolation while guaranteeing raw JWTs never hit log files.

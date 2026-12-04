@@ -50,7 +50,7 @@ flowchart LR
 
 ## Features Implemented
 
-- **Authentication & Security:** User registration, password hashing (`bcrypt`), 15-minute JWT access tokens, SHA-256 hashed refresh tokens stored in `refresh_tokens` with rotation + reuse detection, explicit `/auth/logout` revocation, `"Try the demo"` quick sign-in (`/auth/demo`), `slowapi` rate limiting on auth routes respecting `X-Forwarded-For`, and Axios single-flight 401 refresh queueing.
+- **Authentication & Security:** User registration, password hashing (`bcrypt`), 15-minute JWT access tokens, SHA-256 hashed refresh tokens stored in `refresh_tokens` with rotation + reuse detection, explicit `/auth/logout` revocation, optional `"Try the demo"` quick sign-in (`/auth/demo`, gated by `DEMO_MODE` and restricted to `demo@devboard.app` with server-side guards against role changes, member removal, and deleting others' data), `slowapi` rate limiting on auth routes respecting `X-Forwarded-For`, and Axios single-flight 401 refresh queueing.
 - **Role-Based Project Access (`project_members`):** Automatic `owner` membership on project creation; invite by email, change role (`owner` / `member` / `viewer`), and remove member endpoints with last-owner protection. Non-members receive `404`; viewers receive `403` on writes.
 - **Kanban & Atomic Activity Logging:** Create, move (drag-and-drop with `@dnd-kit` or column buttons), edit in a detail drawer, filter (`All` / `Overdue` / `Due this week` / search), and delete tasks with confirmation. Task mutations and `activities` rows commit in a single database transaction.
 - **Real-Time Board Sync:** Per-project authenticated WebSocket rooms (`/ws/projects/{project_id}`) broadcast `task_created`, `task_updated`, and `task_deleted` events to connected members, with exponential-backoff reconnect and cache refetch on drop.
@@ -119,8 +119,10 @@ Templates are provided in [backend/.env.example](backend/.env.example) and [fron
 | Backend | `ALGORITHM` | JWT signing algorithm (default `HS256`) |
 | Backend | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token TTL in minutes (default `15`) |
 | Backend | `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh token TTL in days (default `7`) |
-| Backend | `RATE_LIMIT_LOGIN` | Login/demo rate limit (default `10/minute`) |
+| Backend | `RATE_LIMIT_LOGIN` | Login rate limit (default `10/minute`) |
 | Backend | `RATE_LIMIT_REGISTER` | Registration rate limit (default `5/minute`) |
+| Backend | `RATE_LIMIT_DEMO` | Demo login rate limit (default `5/minute`) |
+| Backend | `DEMO_MODE` | Enable `POST /auth/demo` for `demo@devboard.app` (`false` by default; `true` in `docker-compose.yml`) |
 | Seed script | `DEMO_USER_PASSWORD` | Password assigned to `demo@devboard.app` by `scripts/seed.py` (default `demo1234`) |
 | Frontend | `VITE_API_URL` | Backend base URL; required in production builds (throws if missing) |
 
@@ -135,7 +137,7 @@ Interactive OpenAPI documentation is available at `/docs` (Swagger UI) and `/red
 - **Projects & Members (`/projects`):** `POST /`, `GET /` (paginated + `search`), `GET /{project_id}`, `PUT /{project_id}`, `DELETE /{project_id}`, `GET /{project_id}/members`, `POST /{project_id}/members`, `PATCH /{project_id}/members/{user_id}`, `DELETE /{project_id}/members/{user_id}`
 - **Tasks (`/tasks`):** `POST /{project_id}/tasks`, `GET /{project_id}/tasks` (paginated + `status`, `due_from`, `due_to`, `search`), `PUT /{project_id}/tasks/{task_id}`, `DELETE /{project_id}/tasks/{task_id}`
 - **Activity (`/activity`):** `GET /`, `GET /heatmap`
-- **Real-time:** `WS /ws/projects/{project_id}?token=<access_token>`
+- **Real-time:** `WS /ws/projects/{project_id}` (first-message JSON auth or `Authorization: Bearer` header)
 
 ---
 
@@ -170,6 +172,6 @@ See [DEPLOY.md](DEPLOY.md) for Render (`render.yaml`) + Vercel (`frontend/vercel
 ## Known Limitations
 
 - **Single-instance WebSocket rooms & rate limits:** `ProjectConnectionManager` stores active WebSockets in process memory (`dict[int, set[WebSocket]]`), and `slowapi` uses in-memory storage by default. Scaling across multiple backend instances or Uvicorn workers would require a Redis pub/sub broker for WebSocket fan-out and a Redis backend for `slowapi`.
-- **Browser token storage:** Access and refresh tokens are stored in `localStorage` rather than `HttpOnly` cookies so the Vercel frontend and Render backend work reliably cross-origin without third-party cookie restrictions; any XSS vulnerability could read those tokens.
+- **Browser token storage & WebSocket auth:** Access and refresh tokens are stored in `localStorage` rather than `HttpOnly` cookies so the Vercel frontend and Render backend work reliably cross-origin without third-party cookie restrictions; any XSS vulnerability could read those tokens. On WebSockets, the browser client sends `{ "type": "auth", "token": ... }` as the first frame after `onopen` (and the server accepts the upgrade before closing with `1008` if unauthenticated) so tokens never appear in URLs or server access logs, while any legacy `?token=` query parameters or `Bearer` tokens are masked to `[REDACTED]` by `TokenMaskingFilter`.
 - **Free-tier hosting constraints:** Render's free web tier spins down after 15 minutes of inactivity (causing ~1 minute cold starts), and Render's free PostgreSQL databases expire after 30 days.
 - **Frontend chunk size:** Bundling Radix UI, `@dnd-kit`, `@fontsource/inter`, and TanStack Query produces a single ~562 kB JS bundle (`vite build` emits a chunk-size warning; route-based `React.lazy` splitting has not been added).

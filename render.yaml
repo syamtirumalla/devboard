@@ -25,6 +25,10 @@ services:
         value: 10/minute
       - key: RATE_LIMIT_REGISTER
         value: 5/minute
+      - key: RATE_LIMIT_DEMO
+        value: 5/minute
+      - key: DEMO_MODE
+        value: "false"
 
 databases:
   - name: devboard-db

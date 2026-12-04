@@ -16,8 +16,10 @@ This document covers deploying the FastAPI + PostgreSQL backend on **Render** an
 | `ALGORITHM` | No | `HS256` | JWT signing algorithm. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | No | `15` | Access token lifetime in minutes. |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | No | `7` | Refresh token lifetime in days. |
-| `RATE_LIMIT_LOGIN` | No | `10/minute` | `slowapi` limit for `POST /auth/login` and `POST /auth/demo`. |
+| `RATE_LIMIT_LOGIN` | No | `10/minute` | `slowapi` limit for `POST /auth/login`. |
 | `RATE_LIMIT_REGISTER` | No | `5/minute` | `slowapi` limit for `POST /auth/register`. |
+| `RATE_LIMIT_DEMO` | No | `5/minute` | `slowapi` limit for `POST /auth/demo`. |
+| `DEMO_MODE` | No | `false` | Enables `POST /auth/demo` (`true` enables issuing tokens for `demo@devboard.app` only; returns `403` when `false`). |
 | `DEMO_USER_PASSWORD` | No | `demo1234` | Password set for `demo@devboard.app` when running `scripts/seed.py`. |
 
 ### Frontend (Vercel)
