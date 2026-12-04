@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from config import settings
 from database import engine
 import models
+import schemas
 from routers import activity, auth, projects, tasks
 
 models.Base.metadata.create_all(bind=engine)
@@ -23,10 +24,10 @@ app.include_router(projects.router)
 app.include_router(tasks.router)
 app.include_router(activity.router)
 
-@app.get("/")
+@app.get("/", response_model=schemas.MessageOut)
 def root():
     return {"message": "DevBoard API is running"}
 
-@app.get("/health")
+@app.get("/health", response_model=schemas.HealthOut)
 def health():
     return {"status": "ok"}

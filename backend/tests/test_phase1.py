@@ -293,6 +293,11 @@ class ApiAndSecurityTests(unittest.TestCase):
             headers=alice_hdr,
         )
         self.assertEqual(status, 200, body.decode())
+        created_task = json.loads(body)
+        self.assertIn("id", created_task)
+        self.assertEqual(created_task["title"], "Setup CI")
+        self.assertEqual(created_task["status"], "todo")
+        task_id = created_task["id"]
 
         # 11. GET /tasks/{project_id}/tasks + ownership
         status, _, body = request(
@@ -301,7 +306,6 @@ class ApiAndSecurityTests(unittest.TestCase):
         self.assertEqual(status, 200)
         tasks_list = json.loads(body)
         self.assertEqual(len(tasks_list), 1)
-        task_id = tasks_list[0]["id"]
 
         status, _, _ = request(
             self.app, "GET", f"/tasks/{project_id}/tasks", headers=bob_hdr
@@ -326,10 +330,10 @@ class ApiAndSecurityTests(unittest.TestCase):
             headers=alice_hdr,
         )
         self.assertEqual(status, 200)
-        _, _, body = request(
-            self.app, "GET", f"/tasks/{project_id}/tasks", headers=alice_hdr
-        )
-        self.assertEqual(json.loads(body)[0]["status"], "in_progress")
+        updated_task = json.loads(body)
+        self.assertEqual(updated_task["id"], task_id)
+        self.assertEqual(updated_task["title"], "Setup CI")
+        self.assertEqual(updated_task["status"], "in_progress")
 
         # 14. GET /activity/ & 15. GET /activity/heatmap + ownership
         status, _, body = request(self.app, "GET", "/activity/", headers=alice_hdr)
