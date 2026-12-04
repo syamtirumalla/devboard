@@ -9,7 +9,9 @@ from jose import jwt
 
 import models
 from config import settings
+from database import normalize_database_url
 from routers.auth import hash_refresh_token
+from scripts import seed as seed_script
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -629,3 +631,31 @@ def test_heatmap_totals_and_365_day_window(client, db_session, make_user_headers
     heatmap = heatmap_res.json()
     assert heatmap["total"] == 3
     assert sum(day["count"] for day in heatmap["days"]) == 3
+
+
+def test_normalize_database_url_schemes():
+    assert (
+        normalize_database_url("postgres://user:pw@host:5432/db")
+        == "postgresql+psycopg://user:pw@host:5432/db"
+    )
+    assert (
+        normalize_database_url("postgresql://user:pw@host:5432/db")
+        == "postgresql+psycopg://user:pw@host:5432/db"
+    )
+    assert normalize_database_url("sqlite:///./devboard.db") == "sqlite:///./devboard.db"
+
+
+def test_seed_demo_data_is_idempotent(db_engine, db_session, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)
+    monkeypatch.setattr(seed_script, "SessionLocal", TestingSession)
+
+    seed_script.seed_demo_data()
+    seed_script.seed_demo_data()
+
+    users = db_session.query(models.User).filter_by(email="demo@devboard.app").all()
+    assert len(users) == 1
+    assert db_session.query(models.Project).filter_by(owner_id=users[0].id).count() == 3
+    assert db_session.query(models.Task).count() == 25
+    assert db_session.query(models.Activity).count() > 60

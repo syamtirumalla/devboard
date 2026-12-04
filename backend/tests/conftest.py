@@ -14,11 +14,11 @@ if str(BACKEND_DIR) not in sys.path:
 
 os.environ.setdefault("SECRET_KEY", "pytest-super-secret-signing-key-32-chars")
 os.environ.setdefault("ALGORITHM", "HS256")
-os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "15")
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("CORS_ORIGINS", "https://app.example.com,http://localhost:5173")
 
-from database import Base, get_db  # noqa: E402
+from database import Base, get_db, normalize_database_url  # noqa: E402
 from limiter import limiter  # noqa: E402
 from main import app  # noqa: E402
 
@@ -32,12 +32,17 @@ def reset_rate_limiter():
 
 @pytest.fixture()
 def db_engine():
-    """Provide an isolated in-memory SQLite engine using StaticPool per test."""
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    """Provide an isolated SQLite (:memory: + StaticPool) or Postgres test engine."""
+    test_db_url = os.getenv("TEST_DATABASE_URL")
+    if test_db_url:
+        engine = create_engine(normalize_database_url(test_db_url))
+    else:
+        engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+    Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     try:
         yield engine
@@ -48,7 +53,7 @@ def db_engine():
 
 @pytest.fixture()
 def db_session(db_engine):
-    """Provide a SQLAlchemy session bound to the in-memory test engine."""
+    """Provide a SQLAlchemy session bound to the test engine."""
     TestingSessionLocal = sessionmaker(
         autocommit=False,
         autoflush=False,
@@ -63,7 +68,7 @@ def db_session(db_engine):
 
 @pytest.fixture()
 def client(db_engine):
-    """Provide a FastAPI TestClient wired to the in-memory test database."""
+    """Provide a FastAPI TestClient wired to the test database."""
     TestingSessionLocal = sessionmaker(
         autocommit=False,
         autoflush=False,
