@@ -2,7 +2,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -320,7 +320,7 @@ def test_expired_refresh_and_access_tokens_rejected(client, db_session):
     ).json()["refresh_token"]
 
     row = db_session.query(models.RefreshToken).one()
-    row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    row.expires_at = datetime.now(UTC) - timedelta(minutes=1)
     db_session.commit()
 
     exp_refresh = client.post("/auth/refresh", json={"refresh_token": refresh_token})
@@ -333,7 +333,7 @@ def test_expired_refresh_and_access_tokens_rejected(client, db_session):
     expired_jwt = jwt.encode(
         {
             "sub": "expuser",
-            "exp": datetime.now(timezone.utc) - timedelta(minutes=1),
+            "exp": datetime.now(UTC) - timedelta(minutes=1),
         },
         settings.SECRET_KEY,
         algorithm=settings.ALGORITHM,
@@ -402,7 +402,7 @@ def test_invalid_and_missing_tokens_rejected(client):
     assert bad_sig.status_code == 401
 
     missing_sub_token = jwt.encode(
-        {"exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
+        {"exp": datetime.now(UTC) + timedelta(minutes=5)},
         settings.SECRET_KEY,
         algorithm=settings.ALGORITHM,
     )
@@ -415,7 +415,7 @@ def test_invalid_and_missing_tokens_rejected(client):
     ghost_token = jwt.encode(
         {
             "sub": "nonexistent-user",
-            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+            "exp": datetime.now(UTC) + timedelta(minutes=5),
         },
         settings.SECRET_KEY,
         algorithm=settings.ALGORITHM,
@@ -646,7 +646,7 @@ def test_heatmap_totals_and_365_day_window(client, db_session, make_user_headers
         action="created",
         task_title="Ancient Task",
         project_id=project_id,
-        created_at=datetime.now(timezone.utc) - timedelta(days=400),
+        created_at=datetime.now(UTC) - timedelta(days=400),
     )
     db_session.add(old_activity)
     db_session.commit()

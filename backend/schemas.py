@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -67,7 +67,7 @@ class ProjectMemberSummary(BaseModel):
 class ProjectOut(BaseModel):
     id: int
     title: str
-    description: Optional[str] = None
+    description: str | None = None
     owner_id: int
     created_at: datetime
     task_count: int = 0
@@ -82,9 +82,9 @@ class ProjectOut(BaseModel):
 class TaskOut(BaseModel):
     id: int
     title: str
-    description: Optional[str] = None
+    description: str | None = None
     status: str
-    due_date: Optional[datetime] = None
+    due_date: datetime | None = None
     project_id: int
     created_at: datetime
 
@@ -96,7 +96,7 @@ class ActivityOut(BaseModel):
     action: str
     task_title: str
     project_id: int
-    user_id: Optional[int] = None
+    user_id: int | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -105,13 +105,13 @@ class ActivityOut(BaseModel):
 class PaginationParams(BaseModel):
     limit: int = Field(default=50, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
-    search: Optional[str] = Field(default=None, max_length=100)
+    search: str | None = Field(default=None, max_length=100)
 
 
 class TaskFilterParams(PaginationParams):
-    status: Optional[TaskStatus] = None
-    due_from: Optional[datetime] = None
-    due_to: Optional[datetime] = None
+    status: TaskStatus | None = None
+    due_from: datetime | None = None
+    due_to: datetime | None = None
 
     @model_validator(mode="after")
     def validate_due_range(self) -> "TaskFilterParams":

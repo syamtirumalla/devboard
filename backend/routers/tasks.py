@@ -1,14 +1,14 @@
 from datetime import datetime
-from typing import Annotated, Optional
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from database import get_db
-from deps import get_current_user, get_project_membership
 import models
 import schemas
+from database import get_db
+from deps import get_current_user, get_project_membership
 from ws_manager import manager
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -21,7 +21,7 @@ def create_task(
     project_id: int,
     title: str,
     description: str = "",
-    due_date: Optional[str] = None,
+    due_date: str | None = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
@@ -104,7 +104,7 @@ def update_task(
     title: str,
     status: str,
     description: str = "",
-    due_date: Optional[str] = None,
+    due_date: str | None = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):

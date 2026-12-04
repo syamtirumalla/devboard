@@ -12,10 +12,10 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+import schemas
 from config import settings
 from database import get_db
 from limiter import limiter
-import schemas
 from routers import activity, auth, projects, tasks, ws
 
 logger = logging.getLogger("devboard.api")

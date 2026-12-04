@@ -1,5 +1,6 @@
 # DevBoard Prototype
 
+[![CI](https://github.com/syamtirumalla/devboard/actions/workflows/ci.yml/badge.svg)](https://github.com/syamtirumalla/devboard/actions/workflows/ci.yml)
 
 A full-stack project management tool with Kanban board.
 

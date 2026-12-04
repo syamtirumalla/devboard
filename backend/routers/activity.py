@@ -1,13 +1,13 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from database import get_db
-from deps import get_current_user
 import models
 import schemas
+from database import get_db
+from deps import get_current_user
 
 router = APIRouter(prefix="/activity", tags=["activity"])
 
@@ -46,7 +46,7 @@ def get_activity_heatmap(
     project_ids = get_member_project_ids(db, current_user)
     if not project_ids:
         return {"days": [], "total": 0}
-    one_year_ago = datetime.now(timezone.utc) - timedelta(days=365)
+    one_year_ago = datetime.now(UTC) - timedelta(days=365)
 
     day_expr = func.date(models.Activity.created_at)
     rows = (

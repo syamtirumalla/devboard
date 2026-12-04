@@ -1,6 +1,6 @@
 import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -8,12 +8,12 @@ from jose import jwt
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
+import models
+import schemas
 from config import settings
 from database import get_db
 from deps import get_current_user
 from limiter import limiter
-import models
-import schemas
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -34,7 +34,7 @@ def hash_refresh_token(token: str) -> str:
 
 def create_access_token(data: dict) -> str:
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + timedelta(
+    expire = datetime.now(UTC) + timedelta(
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
     to_encode.update({"exp": expire})
@@ -44,7 +44,7 @@ def create_access_token(data: dict) -> str:
 def _issue_token_pair(db: Session, user: models.User) -> tuple[str, str, models.RefreshToken]:
     access_token = create_access_token(data={"sub": user.username})
     raw_refresh = secrets.token_urlsafe(48)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     refresh_row = models.RefreshToken(
         user_id=user.id,
         token_hash=hash_refresh_token(raw_refresh),
@@ -56,7 +56,7 @@ def _issue_token_pair(db: Session, user: models.User) -> tuple[str, str, models.
 
 def _as_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
+        return dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -156,7 +156,7 @@ def refresh_tokens(
             detail="Invalid refresh token",
         )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if db_token.revoked_at is not None or db_token.replaced_by_id is not None:
         # Token reuse detected: revoke every active refresh token for this user.
         (
@@ -205,6 +205,6 @@ def logout(
         .first()
     )
     if db_token is not None and db_token.revoked_at is None:
-        db_token.revoked_at = datetime.now(timezone.utc)
+        db_token.revoked_at = datetime.now(UTC)
         db.commit()
     return {"message": "Logged out"}

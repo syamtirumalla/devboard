@@ -3,9 +3,9 @@ from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
+import models
 from config import settings
 from database import get_db
-import models
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 

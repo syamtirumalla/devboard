@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main, "feat/*", "fix/*"]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: devboard
+          POSTGRES_PASSWORD: devboard
+          POSTGRES_DB: devboard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U devboard -d devboard_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Install backend dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run ruff
+        run: ruff check .
+
+      - name: Run Alembic migrations against Postgres
+        env:
+          SECRET_KEY: ci-super-secret-signing-key-32-chars-ok
+          DATABASE_URL: postgresql+psycopg://devboard:devboard@localhost:5432/devboard_test
+        run: alembic upgrade head
+
+      - name: Run pytest with full-backend coverage (SQLite)
+        env:
+          SECRET_KEY: ci-super-secret-signing-key-32-chars-ok
+        run: >-
+          pytest
+          --cov=config
+          --cov=database
+          --cov=deps
+          --cov=limiter
+          --cov=main
+          --cov=models
+          --cov=schemas
+          --cov=routers
+          --cov=scripts
+          --cov=ws_manager
+          --cov-report=term-missing
+
+      - name: Run pytest against Postgres service
+        env:
+          SECRET_KEY: ci-super-secret-signing-key-32-chars-ok
+          TEST_DATABASE_URL: postgresql+psycopg://devboard:devboard@localhost:5432/devboard_test
+        run: pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm run test
+
+      - name: Build production bundle
+        env:
+          VITE_API_URL: http://127.0.0.1:8000
+        run: npm run build

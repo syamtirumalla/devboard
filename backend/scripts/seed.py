@@ -1,15 +1,15 @@
 """Idempotent demo data seeder for DevBoard."""
 import os
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from database import SessionLocal  # noqa: E402
 import models  # noqa: E402
+from database import SessionLocal  # noqa: E402
 from routers.auth import hash_password  # noqa: E402
 
 DEMO_USERNAME = "demo"
@@ -18,7 +18,7 @@ DEMO_EMAIL = "demo@devboard.app"
 
 def seed_demo_data() -> None:
     demo_password = os.getenv("DEMO_USER_PASSWORD", "demo1234")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     db = SessionLocal()
     try:

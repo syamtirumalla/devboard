@@ -1,14 +1,14 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
-from database import get_db
-from deps import get_current_user, get_project_membership
 import models
 import schemas
+from database import get_db
+from deps import get_current_user, get_project_membership
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -31,7 +31,7 @@ def _enrich_projects(
     if not projects:
         return []
     project_ids = [p.id for p in projects]
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     tasks = (
         db.query(
@@ -55,7 +55,7 @@ def _enrich_projects(
             bucket["in_progress"] += 1
         if due_date is not None and task_status != "done":
             aware_due = (
-                due_date.replace(tzinfo=timezone.utc)
+                due_date.replace(tzinfo=UTC)
                 if due_date.tzinfo is None
                 else due_date
             )
