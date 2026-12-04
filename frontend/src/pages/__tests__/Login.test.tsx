@@ -27,7 +27,7 @@ describe('Login page', () => {
     const user = userEvent.setup()
     renderLogin()
 
-    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Please fill in both fields',
     )
@@ -43,9 +43,9 @@ describe('Login page', () => {
 
     renderLogin()
 
-    await user.type(screen.getByLabelText(/username/i), 'demo')
-    await user.type(screen.getByLabelText(/password/i), 'demo1234')
-    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    await user.type(screen.getByLabelText(/^username$/i), 'demo')
+    await user.type(screen.getByLabelText(/^password$/i), 'demo1234')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 
     await waitFor(() => {
       expect(screen.getByText('Dashboard Page')).toBeInTheDocument()
@@ -59,15 +59,33 @@ describe('Login page', () => {
     expect(localStorage.getItem('refresh_token')).toBe('refresh-456')
   })
 
+  it('supports Try the demo quick sign-in', async () => {
+    const user = userEvent.setup()
+    const demoSpy = vi.spyOn(authApi, 'loginDemo').mockResolvedValue({
+      access_token: 'demo-access',
+      refresh_token: 'demo-refresh',
+      token_type: 'bearer',
+    })
+
+    renderLogin()
+    await user.click(screen.getByRole('button', { name: /try the demo/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Dashboard Page')).toBeInTheDocument()
+    })
+    expect(demoSpy).toHaveBeenCalled()
+    expect(localStorage.getItem('token')).toBe('demo-access')
+  })
+
   it('shows error alert when credentials fail', async () => {
     const user = userEvent.setup()
     vi.spyOn(authApi, 'login').mockRejectedValue(new Error('401'))
 
     renderLogin()
 
-    await user.type(screen.getByLabelText(/username/i), 'demo')
-    await user.type(screen.getByLabelText(/password/i), 'wrong')
-    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    await user.type(screen.getByLabelText(/^username$/i), 'demo')
+    await user.type(screen.getByLabelText(/^password$/i), 'wrong')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(

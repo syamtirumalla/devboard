@@ -1,8 +1,9 @@
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from database import get_db
 from deps import get_current_user, get_project_membership
@@ -22,6 +23,82 @@ def _member_to_out(member: models.ProjectMember) -> schemas.ProjectMemberOut:
         role=member.role,
         created_at=member.created_at,
     )
+
+
+def _enrich_projects(
+    db: Session, projects: list[models.Project]
+) -> list[schemas.ProjectOut]:
+    if not projects:
+        return []
+    project_ids = [p.id for p in projects]
+    now = datetime.now(timezone.utc)
+
+    tasks = (
+        db.query(
+            models.Task.project_id,
+            models.Task.status,
+            models.Task.due_date,
+        )
+        .filter(models.Task.project_id.in_(project_ids))
+        .all()
+    )
+    stats_map: dict[int, dict[str, int]] = {
+        pid: {"total": 0, "done": 0, "in_progress": 0, "overdue": 0}
+        for pid in project_ids
+    }
+    for pid, task_status, due_date in tasks:
+        bucket = stats_map[pid]
+        bucket["total"] += 1
+        if task_status == "done":
+            bucket["done"] += 1
+        elif task_status == "in_progress":
+            bucket["in_progress"] += 1
+        if due_date is not None and task_status != "done":
+            aware_due = (
+                due_date.replace(tzinfo=timezone.utc)
+                if due_date.tzinfo is None
+                else due_date
+            )
+            if aware_due < now:
+                bucket["overdue"] += 1
+
+    members_rows = (
+        db.query(models.ProjectMember)
+        .options(joinedload(models.ProjectMember.user))
+        .filter(models.ProjectMember.project_id.in_(project_ids))
+        .order_by(models.ProjectMember.id.asc())
+        .all()
+    )
+    members_map: dict[int, list[schemas.ProjectMemberSummary]] = {
+        pid: [] for pid in project_ids
+    }
+    for m in members_rows:
+        members_map[m.project_id].append(
+            schemas.ProjectMemberSummary(
+                user_id=m.user_id,
+                username=m.user.username,
+                role=m.role,
+            )
+        )
+
+    out: list[schemas.ProjectOut] = []
+    for p in projects:
+        s = stats_map[p.id]
+        out.append(
+            schemas.ProjectOut(
+                id=p.id,
+                title=p.title,
+                description=p.description,
+                owner_id=p.owner_id,
+                created_at=p.created_at,
+                task_count=s["total"],
+                done_task_count=s["done"],
+                in_progress_task_count=s["in_progress"],
+                overdue_task_count=s["overdue"],
+                members=members_map[p.id],
+            )
+        )
+    return out
 
 
 @router.post("/", response_model=schemas.ProjectOut)
@@ -47,7 +124,7 @@ def create_project(
     )
     db.commit()
     db.refresh(project)
-    return project
+    return _enrich_projects(db, [project])[0]
 
 
 @router.get("/", response_model=list[schemas.ProjectOut])
@@ -76,12 +153,13 @@ def get_projects(
 
     total = query.count()
     response.headers["X-Total-Count"] = str(total)
-    return (
+    projects = (
         query.order_by(models.Project.id.asc())
         .offset(filters.offset)
         .limit(filters.limit)
         .all()
     )
+    return _enrich_projects(db, projects)
 
 
 @router.get("/{project_id}", response_model=schemas.ProjectOut)
@@ -91,7 +169,7 @@ def get_project(
     current_user: models.User = Depends(get_current_user),
 ):
     project, _ = get_project_membership(project_id, db, current_user)
-    return project
+    return _enrich_projects(db, [project])[0]
 
 
 @router.put("/{project_id}", response_model=schemas.ProjectOut)
@@ -109,7 +187,7 @@ def update_project(
     project.description = description
     db.commit()
     db.refresh(project)
-    return project
+    return _enrich_projects(db, [project])[0]
 
 
 @router.delete("/{project_id}", response_model=schemas.MessageOut)

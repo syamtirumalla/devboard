@@ -128,6 +128,7 @@ API.interceptors.response.use(
     const url = originalRequest?.url ?? ''
     const isAuthRoute =
       url.includes('/auth/login') ||
+      url.includes('/auth/demo') ||
       url.includes('/auth/register') ||
       url.includes('/auth/refresh') ||
       url.includes('/auth/logout')

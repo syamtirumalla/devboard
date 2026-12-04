@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from config import settings
 from database import get_db
+from deps import get_current_user
 from limiter import limiter
 import models
 import schemas
@@ -104,6 +105,38 @@ def login(
         "refresh_token": raw_refresh,
         "token_type": "bearer",
     }
+
+
+@router.post("/demo", response_model=schemas.Token)
+@limiter.limit(lambda: settings.RATE_LIMIT_LOGIN)
+def login_demo(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    demo_user = (
+        db.query(models.User)
+        .filter(models.User.email == "demo@devboard.app")
+        .first()
+    )
+    if demo_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Demo user is not seeded",
+        )
+    access_token, raw_refresh, _ = _issue_token_pair(db, demo_user)
+    db.commit()
+    return {
+        "access_token": access_token,
+        "refresh_token": raw_refresh,
+        "token_type": "bearer",
+    }
+
+
+@router.get("/me", response_model=schemas.UserResponse)
+def read_current_user(
+    current_user: models.User = Depends(get_current_user),
+):
+    return current_user
 
 
 @router.post("/refresh", response_model=schemas.Token)

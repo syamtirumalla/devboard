@@ -1045,3 +1045,36 @@ def test_websocket_broadcasts_task_events_to_both_members(client, make_user_head
                 "task_id": created["id"],
             }
             assert del_b == del_a
+
+
+def test_auth_me_and_demo_login(client, db_engine, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+
+    assert client.post("/auth/demo").status_code == 404
+
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)
+    monkeypatch.setattr(seed_script, "SessionLocal", TestingSession)
+    seed_script.seed_demo_data()
+
+    demo_res = client.post("/auth/demo")
+    assert demo_res.status_code == 200
+    demo_tokens = demo_res.json()
+    assert demo_tokens["access_token"]
+    assert demo_tokens["refresh_token"]
+
+    me_res = client.get(
+        "/auth/me",
+        headers={"Authorization": f"Bearer {demo_tokens['access_token']}"},
+    )
+    assert me_res.status_code == 200
+    assert me_res.json()["email"] == "demo@devboard.app"
+
+    projects = client.get(
+        "/projects/",
+        headers={"Authorization": f"Bearer {demo_tokens['access_token']}"},
+    ).json()
+    assert len(projects) == 3
+    assert all(p["task_count"] > 0 for p in projects)
+    assert any(p["done_task_count"] > 0 for p in projects)
+    assert any(p["overdue_task_count"] > 0 for p in projects)
+    assert all(len(p["members"]) == 1 for p in projects)

@@ -1,3 +1,4 @@
+import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { subscribeSlowServer } from '../api/client'
@@ -12,9 +13,12 @@ export default function WakingServerBanner() {
   return (
     <div
       role="status"
-      className="border-b border-amber-400/30 bg-amber-500/15 px-4 py-2 text-center text-xs font-medium text-amber-200"
+      className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs font-medium text-amber-800 dark:text-amber-200"
     >
-      Waking up the server... Free-tier instances can take up to 30 seconds on a cold start.
+      <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+      <span>
+        Waking up the server... Free-tier instances can take up to 30 seconds on a cold start.
+      </span>
     </div>
   )
 }

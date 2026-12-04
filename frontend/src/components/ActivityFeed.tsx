@@ -1,38 +1,96 @@
-import { timeAgo } from '../lib/date'
+import { ArrowRightLeft, PlusCircle, Trash2 } from 'lucide-react'
+
+import { formatDayHeading, timeAgo } from '../lib/date'
 import type { Activity } from '../types/api'
 
 interface ActivityFeedProps {
   activities: Activity[]
+  groupByDay?: boolean
 }
 
-export default function ActivityFeed({ activities }: ActivityFeedProps) {
-  return (
-    <div className="rounded-[20px] border border-white/10 bg-white/5 p-6 backdrop-blur-xl">
-      <h2 className="mb-4 text-[15px] font-semibold uppercase tracking-wider text-white/80">
-        Recent Activity
-      </h2>
-      <div className="flex flex-col gap-3.5">
-        {activities.map((a) => (
-          <div key={a.id} className="flex items-center gap-2.5">
-            <div
-              className={
-                a.action === 'deleted'
-                  ? 'h-1.5 w-1.5 shrink-0 rounded-full bg-red-500'
-                  : a.action === 'created'
-                    ? 'h-1.5 w-1.5 shrink-0 rounded-full bg-green-500'
-                    : 'h-1.5 w-1.5 shrink-0 rounded-full bg-[#667eea]'
-              }
-            />
-            <p className="m-0 flex-1 text-[13px] text-white/60">
-              <span className="font-medium text-white">{a.task_title}</span> {a.action}
-            </p>
-            <span className="text-xs text-white/30">{timeAgo(a.created_at)}</span>
-          </div>
-        ))}
-        {activities.length === 0 && (
-          <p className="py-5 text-center text-[13px] text-white/20">No activity yet</p>
-        )}
+function ActionIcon({ action }: { action: string }) {
+  if (action === 'deleted') {
+    return <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+  }
+  if (action === 'created') {
+    return <PlusCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+  }
+  return <ArrowRightLeft className="h-4 w-4 text-accent" />
+}
+
+export default function ActivityFeed({
+  activities,
+  groupByDay = false,
+}: ActivityFeedProps) {
+  if (activities.length === 0) {
+    return (
+      <div className="rounded-card border border-border bg-surface p-6 text-center shadow-card">
+        <p className="text-sm text-muted">No activity recorded yet.</p>
       </div>
-    </div>
+    )
+  }
+
+  if (!groupByDay) {
+    return (
+      <section className="rounded-card border border-border bg-surface p-5 shadow-card">
+        <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-muted">
+          Recent Activity
+        </h2>
+        <ul className="divide-y divide-border">
+          {activities.map((a) => (
+            <li key={a.id} className="flex items-center gap-3 py-2.5">
+              <ActionIcon action={a.action} />
+              <p className="min-w-0 flex-1 truncate text-sm text-muted">
+                <span className="font-medium text-fg">{a.task_title}</span>{' '}
+                {a.action}
+              </p>
+              <span className="shrink-0 text-xs text-muted">
+                {timeAgo(a.created_at)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+
+  const groups: Array<{ heading: string; items: Activity[] }> = []
+  activities.forEach((item) => {
+    const heading = formatDayHeading(item.created_at)
+    const last = groups[groups.length - 1]
+    if (last && last.heading === heading) {
+      last.items.push(item)
+    } else {
+      groups.push({ heading, items: [item] })
+    }
+  })
+
+  return (
+    <section className="space-y-4">
+      {groups.map((group) => (
+        <div
+          key={group.heading}
+          className="rounded-card border border-border bg-surface p-5 shadow-card"
+        >
+          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">
+            {group.heading}
+          </h3>
+          <ul className="divide-y divide-border">
+            {group.items.map((a) => (
+              <li key={a.id} className="flex items-center gap-3 py-2.5">
+                <ActionIcon action={a.action} />
+                <p className="min-w-0 flex-1 truncate text-sm text-muted">
+                  <span className="font-medium text-fg">{a.task_title}</span>{' '}
+                  {a.action}
+                </p>
+                <span className="shrink-0 text-xs text-muted">
+                  {timeAgo(a.created_at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
   )
 }

@@ -2,6 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var storedScheme = localStorage.getItem('color-scheme');
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (storedScheme === 'light' || storedScheme === 'dark') {
+          if (meta) meta.setAttribute('content', storedScheme);
+          document.documentElement.classList.toggle('dark', storedScheme === 'dark');
+          document.documentElement.classList.toggle('light', storedScheme === 'light');
+        } else {
+          if (meta) meta.setAttribute('content', 'light dark');
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.classList.toggle('dark', prefersDark);
+        }
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DevBoard</title>

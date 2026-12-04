@@ -1,17 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { CalendarDays, Flame, Zap } from 'lucide-react'
 
 import { getHeatmap, listActivity } from '../api/activity'
 import ActivityFeed from '../components/ActivityFeed'
 import ActivityHeatmap from '../components/ActivityHeatmap'
-import Sidebar from '../components/Sidebar'
-import { ErrorState, LoadingState } from '../components/StateFeedback'
-import WakingServerBanner from '../components/WakingServerBanner'
+import AppShell from '../components/AppShell'
+import { Skeleton } from '../components/Skeleton'
+import { ErrorState } from '../components/StateFeedback'
+import { computeCurrentStreak } from '../lib/date'
 import { queryKeys } from '../lib/queryKeys'
 
 export default function Activity() {
-  const navigate = useNavigate()
-
   const activityQuery = useQuery({
     queryKey: queryKeys.activity,
     queryFn: () => listActivity(),
@@ -24,57 +23,80 @@ export default function Activity() {
 
   const heatmap = heatmapQuery.data ?? { days: [], total: 0 }
   const activities = activityQuery.data ?? []
+  const streak = computeCurrentStreak(heatmap.days)
+  const activeDays = heatmap.days.filter((d) => d.count > 0).length
 
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-br from-[#0f0c29] via-[#302b63] to-[#24243e] font-sans">
-      <WakingServerBanner />
-      <div className="flex flex-1">
-        <Sidebar
-          items={[
-            {
-              label: 'Projects',
-              icon: '🗂️',
-              onClick: () => navigate('/dashboard'),
-            },
-            { label: 'Activity', icon: '📊', active: true },
-          ]}
-        />
+    <AppShell
+      title="Activity"
+      breadcrumbs={[{ label: 'DevBoard', to: '/dashboard' }, { label: 'Activity' }]}
+    >
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-fg">
+            Activity &amp; Streak
+          </h1>
+          <p className="text-sm text-muted">
+            {heatmap.total} action{heatmap.total !== 1 ? 's' : ''} across your
+            projects in the last 365 days
+          </p>
+        </div>
 
-        <main className="flex-1 overflow-y-auto px-8 py-10">
-          <div className="mx-auto max-w-[900px]">
-            <div className="mb-8">
-              <h1 className="mb-2 text-[32px] font-bold tracking-tight text-white">
-                Activity
-              </h1>
-              <p className="text-[15px] text-white/40">
-                {heatmap.total} action{heatmap.total !== 1 ? 's' : ''} in the last year
-              </p>
+        {/* Summary cards */}
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="rounded-card border border-border bg-surface p-5 shadow-card">
+            <div className="mb-2 flex items-center justify-between text-xs font-medium text-muted">
+              <span>Current streak</span>
+              <Flame className="h-4 w-4 text-amber-500" />
             </div>
-
-            {heatmapQuery.isLoading ? (
-              <LoadingState message="Loading heatmap..." />
-            ) : heatmapQuery.isError ? (
-              <ErrorState
-                message="Failed to load activity heatmap."
-                onRetry={() => void heatmapQuery.refetch()}
-              />
-            ) : (
-              <ActivityHeatmap days={heatmap.days} />
-            )}
-
-            {activityQuery.isLoading ? (
-              <LoadingState message="Loading activity feed..." />
-            ) : activityQuery.isError ? (
-              <ErrorState
-                message="Failed to load activity feed."
-                onRetry={() => void activityQuery.refetch()}
-              />
-            ) : (
-              <ActivityFeed activities={activities} />
-            )}
+            <p className="text-2xl font-bold text-fg">
+              {streak} day{streak !== 1 ? 's' : ''}
+            </p>
           </div>
-        </main>
+          <div className="rounded-card border border-border bg-surface p-5 shadow-card">
+            <div className="mb-2 flex items-center justify-between text-xs font-medium text-muted">
+              <span>Total actions (365d)</span>
+              <Zap className="h-4 w-4 text-accent" />
+            </div>
+            <p className="text-2xl font-bold text-fg">{heatmap.total}</p>
+          </div>
+          <div className="rounded-card border border-border bg-surface p-5 shadow-card">
+            <div className="mb-2 flex items-center justify-between text-xs font-medium text-muted">
+              <span>Active days</span>
+              <CalendarDays className="h-4 w-4 text-emerald-500" />
+            </div>
+            <p className="text-2xl font-bold text-fg">{activeDays}</p>
+          </div>
+        </section>
+
+        {heatmapQuery.isLoading ? (
+          <div className="rounded-card border border-border bg-surface p-6">
+            <Skeleton className="h-28 w-full" />
+          </div>
+        ) : heatmapQuery.isError ? (
+          <ErrorState
+            message="Failed to load activity heatmap."
+            onRetry={() => void heatmapQuery.refetch()}
+          />
+        ) : (
+          <ActivityHeatmap days={heatmap.days} />
+        )}
+
+        {activityQuery.isLoading ? (
+          <div className="space-y-3 rounded-card border border-border bg-surface p-6">
+            <Skeleton className="h-5 w-36" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        ) : activityQuery.isError ? (
+          <ErrorState
+            message="Failed to load activity feed."
+            onRetry={() => void activityQuery.refetch()}
+          />
+        ) : (
+          <ActivityFeed activities={activities} groupByDay />
+        )}
       </div>
-    </div>
+    </AppShell>
   )
 }

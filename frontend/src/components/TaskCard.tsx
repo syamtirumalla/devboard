@@ -1,3 +1,7 @@
+import { useDraggable } from '@dnd-kit/core'
+import { CSS } from '@dnd-kit/utilities'
+import { Calendar, GripVertical, Trash2 } from 'lucide-react'
+
 import { formatShortDate, isOverdue } from '../lib/date'
 import type { Task, TaskStatus } from '../types/api'
 
@@ -13,6 +17,7 @@ interface TaskCardProps {
   currentColumn: TaskStatus
   onMove: (task: Task, nextStatus: TaskStatus) => void
   onDelete: (taskId: number) => void
+  onSelect: (task: Task) => void
 }
 
 export default function TaskCard({
@@ -20,35 +25,76 @@ export default function TaskCard({
   currentColumn,
   onMove,
   onDelete,
+  onSelect,
 }: TaskCardProps) {
   const overdue = isOverdue(task.due_date, task.status)
+  const { attributes, listeners, setNodeRef, transform, isDragging } =
+    useDraggable({
+      id: `task-${task.id}`,
+      data: { task },
+    })
+
+  const dragClass = isDragging ? 'opacity-60 ring-2 ring-accent' : ''
+  const movedTransform = CSS.Translate.toString(transform)
 
   return (
     <div
-      className={
+      ref={setNodeRef}
+      data-transform={movedTransform ?? undefined}
+      className={`rounded-card border bg-surface p-3.5 shadow-card motion-safe:transition-colors ${
         overdue
-          ? 'rounded-[14px] border border-red-500/30 bg-red-500/[0.08] px-4 py-3.5'
-          : 'rounded-[14px] border border-white/10 bg-white/[0.06] px-4 py-3.5'
-      }
+          ? 'border-red-500/40 bg-red-500/[0.04]'
+          : 'border-border hover:border-accent/40'
+      } ${dragClass}`}
     >
-      <p className="mb-2 text-sm font-medium leading-snug text-white">{task.title}</p>
-      {task.due_date && (
-        <div
-          className={`mb-3 flex items-center gap-1 text-[11px] ${
-            overdue ? 'text-red-300' : 'text-white/40'
-          }`}
+      <div className="mb-2 flex items-start gap-2">
+        <button
+          type="button"
+          aria-label={`Drag ${task.title}`}
+          {...attributes}
+          {...listeners}
+          className="mt-0.5 cursor-grab rounded p-0.5 text-muted hover:bg-subtle hover:text-fg active:cursor-grabbing"
         >
-          <span>{overdue ? '⚠️ Overdue:' : '📅'}</span>
-          <span>{formatShortDate(task.due_date)}</span>
+          <GripVertical className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelect(task)}
+          className="min-w-0 flex-1 text-left text-sm font-medium text-fg hover:text-accent"
+        >
+          {task.title}
+        </button>
+      </div>
+
+      {task.description && (
+        <p className="mb-2.5 line-clamp-2 pl-6 text-xs text-muted">
+          {task.description}
+        </p>
+      )}
+
+      {task.due_date && (
+        <div className="mb-3 pl-6">
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+              overdue
+                ? 'bg-red-500/15 text-red-600 dark:text-red-400'
+                : 'bg-subtle text-muted'
+            }`}
+          >
+            <Calendar className="h-3 w-3" />
+            {overdue ? `Overdue · ${formatShortDate(task.due_date)}` : formatShortDate(task.due_date)}
+          </span>
         </div>
       )}
-      <div className="flex flex-wrap gap-1.5">
+
+      <div className="flex flex-wrap items-center gap-1.5 pl-6">
         {COLUMNS.filter((c) => c !== currentColumn).map((c) => (
           <button
             key={c}
             type="button"
             onClick={() => onMove(task, c)}
-            className="rounded-full border border-[#667eea]/30 bg-[#667eea]/15 px-2.5 py-1 text-[11px] font-medium text-[#a5b4fc] hover:bg-[#667eea]/25"
+            className="rounded-full border border-border bg-subtle px-2.5 py-0.5 text-[11px] font-medium text-muted hover:border-accent/40 hover:bg-accent-soft hover:text-accent"
           >
             → {LABELS[c]}
           </button>
@@ -56,8 +102,10 @@ export default function TaskCard({
         <button
           type="button"
           onClick={() => onDelete(task.id)}
-          className="rounded-full border border-red-500/20 bg-red-500/10 px-2.5 py-1 text-[11px] font-medium text-red-300 hover:bg-red-500/20"
+          aria-label={`Delete ${task.title}`}
+          className="ml-auto inline-flex items-center gap-1 rounded-full border border-red-500/20 bg-red-500/10 px-2.5 py-0.5 text-[11px] font-medium text-red-600 hover:bg-red-500/20 dark:text-red-400"
         >
+          <Trash2 className="h-3 w-3" />
           Delete
         </button>
       </div>

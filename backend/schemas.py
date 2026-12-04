@@ -58,12 +58,23 @@ class ProjectMemberOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ProjectMemberSummary(BaseModel):
+    user_id: int
+    username: str
+    role: MemberRole
+
+
 class ProjectOut(BaseModel):
     id: int
     title: str
     description: Optional[str] = None
     owner_id: int
     created_at: datetime
+    task_count: int = 0
+    done_task_count: int = 0
+    in_progress_task_count: int = 0
+    overdue_task_count: int = 0
+    members: list[ProjectMemberSummary] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -20,8 +20,18 @@ export async function login(input: LoginInput): Promise<TokenResponse> {
   return res.data
 }
 
+export async function loginDemo(): Promise<TokenResponse> {
+  const res = await API.post<TokenResponse>('/auth/demo')
+  return res.data
+}
+
 export async function register(input: RegisterInput): Promise<UserResponse> {
   const res = await API.post<UserResponse>('/auth/register', input)
+  return res.data
+}
+
+export async function getCurrentUser(): Promise<UserResponse> {
+  const res = await API.get<UserResponse>('/auth/me')
   return res.data
 }
 

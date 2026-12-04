@@ -24,12 +24,23 @@ export interface HealthResponse {
   database: string
 }
 
+export interface ProjectMemberSummary {
+  user_id: number
+  username: string
+  role: MemberRole
+}
+
 export interface Project {
   id: number
   title: string
   description: string | null
   owner_id: number
   created_at: string
+  task_count: number
+  done_task_count: number
+  in_progress_task_count: number
+  overdue_task_count: number
+  members: ProjectMemberSummary[]
 }
 
 export interface ProjectMember {
