@@ -1,14 +1,23 @@
-import type { ReactNode } from 'react'
+import { Suspense, lazy, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Toaster } from 'sonner'
 
 import ErrorBoundary from './components/ErrorBoundary'
-import Activity from './pages/Activity'
-import Dashboard from './pages/Dashboard'
-import Kanban from './pages/Kanban'
-import Login from './pages/Login'
-import NotFound from './pages/NotFound'
-import Register from './pages/Register'
+
+const Activity = lazy(() => import('./pages/Activity'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Kanban = lazy(() => import('./pages/Kanban'))
+const Login = lazy(() => import('./pages/Login'))
+const NotFound = lazy(() => import('./pages/NotFound'))
+const Register = lazy(() => import('./pages/Register'))
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-muted">
+      Loading...
+    </div>
+  )
+}
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const token = localStorage.getItem('token')
@@ -25,36 +34,38 @@ export default function App() {
     <ErrorBoundary>
       <BrowserRouter>
         <Toaster position="bottom-right" richColors closeButton />
-        <Routes>
-          <Route path="/" element={<HomeRedirect />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route
-            path="/dashboard"
-            element={
-              <RequireAuth>
-                <Dashboard />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/kanban/:projectId"
-            element={
-              <RequireAuth>
-                <Kanban />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/activity"
-            element={
-              <RequireAuth>
-                <Activity />
-              </RequireAuth>
-            }
-          />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<HomeRedirect />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route
+              path="/dashboard"
+              element={
+                <RequireAuth>
+                  <Dashboard />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/kanban/:projectId"
+              element={
+                <RequireAuth>
+                  <Kanban />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/activity"
+              element={
+                <RequireAuth>
+                  <Activity />
+                </RequireAuth>
+              }
+            />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </ErrorBoundary>
   )
