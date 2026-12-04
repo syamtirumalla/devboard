@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import API from '../api'
 
@@ -17,28 +17,25 @@ export default function Dashboard() {
   const [activities, setActivities] = useState([])
   const navigate = useNavigate()
 
-  useEffect(() => {
-    fetchProjects()
-    fetchActivities()
-  }, [])
-
-  const fetchProjects = async () => {
+  const fetchProjects = useCallback(async () => {
     try {
       const res = await API.get('/projects/')
       setProjects(res.data)
-    } catch (err) {
+    } catch {
       navigate('/login')
     }
-  }
+  }, [navigate])
 
-  const fetchActivities = async () => {
-    try {
-      const res = await API.get('/activity/')
-      setActivities(res.data)
-    } catch (err) {
-      console.log('No activity yet')
-    }
-  }
+  useEffect(() => {
+    let active = true
+    API.get('/projects/')
+      .then(res => { if (active) setProjects(res.data) })
+      .catch(() => { if (active) navigate('/login') })
+    API.get('/activity/')
+      .then(res => { if (active) setActivities(res.data) })
+      .catch(() => { console.log('No activity yet') })
+    return () => { active = false }
+  }, [navigate])
 
   const createProject = async () => {
     if (!title) return

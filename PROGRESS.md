@@ -1,0 +1,16 @@
+# DevBoard Upgrade Progress
+
+Branch: `feat/industry-standard` (branched from `fix/response-models-and-pytest`)
+
+| Step | Description | Status | Commit | Backend Tests / Coverage | Frontend Checks |
+|------|-------------|--------|--------|--------------------------|-----------------|
+| 0 | Baseline checks (response shape pinning, SECRET_KEY strength, ESLint) | in_progress | - | 15 passed (96% whole backend) | eslint 0 err, build ok |
+| 1 | Security (slowapi rate limiting, refresh token rotation/logout, frontend 401 queue) | pending | - | - | - |
+| 2 | PostgreSQL, Alembic migrations, seed script, Postgres test run | pending | - | - | - |
+| 3 | ProjectMember RBAC, pagination/filtering, logging, DB healthcheck | pending | - | - | - |
+| 4 | Real-time per-project WebSockets & client reconnect/cache sync | pending | - | - | - |
+| 5 | Frontend TypeScript migration, TanStack Query, Vitest + RTL | pending | - | - | - |
+| 6 | Visual redesign (design tokens, dark/light, Radix, dnd-kit, responsive) | pending | - | - | - |
+| 7 | Dockerfiles, docker-compose, GitHub Actions CI | pending | - | - | - |
+| 8 | Deploy prep (Render start/render.yaml, DEPLOY.md) | pending | - | - | - |
+| 9 | README, final verification report, docs/INTERVIEW_NOTES.md | pending | - | - | - |

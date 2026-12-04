@@ -1,8 +1,20 @@
 import json
+from pathlib import Path
 from typing import Annotated
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+def _load_example_secret() -> str | None:
+    example_path = Path(__file__).resolve().parent / ".env.example"
+    if not example_path.is_file():
+        return None
+    for line in example_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("SECRET_KEY="):
+            return stripped.split("=", 1)[1].strip()
+    return None
 
 
 class Settings(BaseSettings):
@@ -25,10 +37,18 @@ class Settings(BaseSettings):
 
     @field_validator("SECRET_KEY")
     @classmethod
-    def secret_key_must_not_be_blank(cls, v: str) -> str:
-        if not v.strip():
+    def secret_key_must_be_strong(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
             raise ValueError("SECRET_KEY must not be empty")
-        return v
+        if len(cleaned) < 32:
+            raise ValueError("SECRET_KEY must be at least 32 characters")
+        if "change-me" in cleaned.lower():
+            raise ValueError("SECRET_KEY must not contain placeholder 'change-me'")
+        example_secret = _load_example_secret()
+        if example_secret and cleaned == example_secret:
+            raise ValueError("SECRET_KEY must not match the .env.example placeholder")
+        return cleaned
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod

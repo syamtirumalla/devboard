@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import API from '../api'
 
@@ -24,18 +24,22 @@ export default function Kanban() {
   const [newTask, setNewTask] = useState('')
   const [newDueDate, setNewDueDate] = useState('')
 
-  useEffect(() => {
-    fetchTasks()
-  }, [])
-
-  const fetchTasks = async () => {
+  const fetchTasks = useCallback(async () => {
     try {
       const res = await API.get(`/tasks/${projectId}/tasks`)
       setTasks(res.data)
     } catch {
       navigate('/dashboard')
     }
-  }
+  }, [navigate, projectId])
+
+  useEffect(() => {
+    let active = true
+    API.get(`/tasks/${projectId}/tasks`)
+      .then(res => { if (active) setTasks(res.data) })
+      .catch(() => { if (active) navigate('/dashboard') })
+    return () => { active = false }
+  }, [navigate, projectId])
 
   const createTask = async () => {
     if (!newTask) return

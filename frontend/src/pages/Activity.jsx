@@ -55,27 +55,15 @@ export default function Activity() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    fetchActivities()
-    fetchHeatmap()
-  }, [])
-
-  const fetchActivities = async () => {
-    try {
-      const res = await API.get('/activity/')
-      setActivities(res.data)
-    } catch {
-      navigate('/login')
-    }
-  }
-
-  const fetchHeatmap = async () => {
-    try {
-      const res = await API.get('/activity/heatmap')
-      setHeatmap(res.data)
-    } catch {
-      console.log('No heatmap data yet')
-    }
-  }
+    let active = true
+    API.get('/activity/')
+      .then(res => { if (active) setActivities(res.data) })
+      .catch(() => { if (active) navigate('/login') })
+    API.get('/activity/heatmap')
+      .then(res => { if (active) setHeatmap(res.data) })
+      .catch(() => { console.log('No heatmap data yet') })
+    return () => { active = false }
+  }, [navigate])
 
   const logout = () => {
     localStorage.removeItem('token')

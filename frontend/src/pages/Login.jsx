@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import API from '../api'
 
 
@@ -8,7 +8,6 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const navigate = useNavigate()
 
   const handleLogin = async () => {
     if (!username || !password) {
@@ -24,7 +23,7 @@ export default function Login() {
       const res = await API.post('/auth/login', form)
       localStorage.setItem('token', res.data.access_token)
       window.location.href = '/dashboard'
-    } catch (err) {
+    } catch {
       setError('Invalid username or password')
     } finally {
       setLoading(false)

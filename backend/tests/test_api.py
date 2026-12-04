@@ -49,6 +49,68 @@ def test_refuses_to_start_with_blank_secret_key():
     assert "SECRET_KEY" in proc.stderr
 
 
+def test_refuses_short_or_placeholder_secret_keys():
+    short_proc = _import_main_in_subprocess({"SECRET_KEY": "too-short-secret"})
+    assert short_proc.returncode != 0
+    assert "32 characters" in short_proc.stderr
+
+    change_me_proc = _import_main_in_subprocess(
+        {"SECRET_KEY": "please-change-me-to-something-much-longer"}
+    )
+    assert change_me_proc.returncode != 0
+    assert "change-me" in change_me_proc.stderr
+
+    example_secret = None
+    for line in (BACKEND_DIR / ".env.example").read_text(encoding="utf-8").splitlines():
+        if line.strip().startswith("SECRET_KEY="):
+            example_secret = line.strip().split("=", 1)[1].strip()
+    assert example_secret
+    example_proc = _import_main_in_subprocess({"SECRET_KEY": example_secret})
+    assert example_proc.returncode != 0
+    assert ".env.example" in example_proc.stderr
+
+
+def test_response_shapes_match_frontend_fields(client, make_user_headers):
+    headers = make_user_headers("shapeuser", "shape@example.com")
+
+    proj_res = client.post(
+        "/projects/",
+        params={"title": "Shape Project", "description": "Desc"},
+        headers=headers,
+    )
+    assert proj_res.status_code == 200
+    proj = proj_res.json()
+    assert {"id", "title", "description", "owner_id", "created_at"} <= proj.keys()
+
+    task_res = client.post(
+        f"/tasks/{proj['id']}/tasks",
+        params={"title": "Shape Task", "due_date": "2026-12-31"},
+        headers=headers,
+    )
+    assert task_res.status_code == 200
+    task = task_res.json()
+    assert {
+        "id",
+        "title",
+        "description",
+        "status",
+        "due_date",
+        "project_id",
+        "created_at",
+    } <= task.keys()
+
+    act_res = client.get("/activity/", headers=headers)
+    assert act_res.status_code == 200
+    act = act_res.json()[0]
+    assert {"id", "action", "task_title", "project_id", "created_at"} <= act.keys()
+
+    hm_res = client.get("/activity/heatmap", headers=headers)
+    assert hm_res.status_code == 200
+    hm = hm_res.json()
+    assert {"days", "total"} <= hm.keys()
+    assert {"date", "count"} <= hm["days"][0].keys()
+
+
 def test_root_and_health(client):
     root_res = client.get("/")
     assert root_res.status_code == 200
