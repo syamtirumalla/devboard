@@ -27,6 +27,14 @@ BEARER_TOKEN_PATTERN = re.compile(
     r"(Bearer\s+)([A-Za-z0-9\-._~+/]+=*)",
     re.IGNORECASE,
 )
+PRINTF_SPECIFIER_PATTERN = re.compile(
+    r"%%|%(?:\(([^)]+)\))?[#0\- +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?([diouxXeEfFgGcrsa])"
+)
+SENSITIVE_PREFIX_PATTERN = re.compile(
+    r"(?:(?:^|[?&\s])(?:token|access_token|refresh_token)=|Bearer\s+)$",
+    re.IGNORECASE,
+)
+PRINTF_PLACEHOLDER_VALUE = re.compile(r"^%(?:\([^)]+\))?[sra]$")
 
 
 def mask_sensitive_tokens(value: str) -> str:
@@ -34,13 +42,64 @@ def mask_sensitive_tokens(value: str) -> str:
     return BEARER_TOKEN_PATTERN.sub(r"\1[REDACTED]", masked)
 
 
+def _mask_msg_preserving_placeholders(msg: str) -> str:
+    def _replace(match: re.Match[str]) -> str:
+        prefix, secret = match.group(1), match.group(2)
+        if PRINTF_PLACEHOLDER_VALUE.match(secret):
+            return match.group(0)
+        return f"{prefix}[REDACTED]"
+
+    masked = TOKEN_QUERY_PATTERN.sub(_replace, msg)
+    return BEARER_TOKEN_PATTERN.sub(_replace, masked)
+
+
+def _sensitive_arg_positions(msg: str) -> tuple[set[int], set[str]]:
+    positional: set[int] = set()
+    named: set[str] = set()
+    pos_idx = 0
+    for match in PRINTF_SPECIFIER_PATTERN.finditer(msg):
+        if match.group(0) == "%%":
+            continue
+        key_name = match.group(1)
+        conv = match.group(2)
+        is_sensitive = conv in ("s", "r", "a") and bool(
+            SENSITIVE_PREFIX_PATTERN.search(msg[: match.start()])
+        )
+        if key_name is not None:
+            if is_sensitive:
+                named.add(key_name)
+        else:
+            if is_sensitive:
+                positional.add(pos_idx)
+            pos_idx += 1
+    return positional, named
+
+
 class TokenMaskingFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
-        if record.args:
-            record.msg = mask_sensitive_tokens(record.getMessage())
-            record.args = ()
-        elif isinstance(record.msg, str):
-            record.msg = mask_sensitive_tokens(record.msg)
+        sensitive_pos: set[int] = set()
+        sensitive_keys: set[str] = set()
+        if isinstance(record.msg, str):
+            if record.args:
+                sensitive_pos, sensitive_keys = _sensitive_arg_positions(record.msg)
+                record.msg = _mask_msg_preserving_placeholders(record.msg)
+            else:
+                record.msg = mask_sensitive_tokens(record.msg)
+
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                "[REDACTED]"
+                if idx in sensitive_pos
+                else (mask_sensitive_tokens(arg) if isinstance(arg, str) else arg)
+                for idx, arg in enumerate(record.args)
+            )
+        elif isinstance(record.args, dict):
+            record.args = {
+                key: "[REDACTED]"
+                if key in sensitive_keys
+                else (mask_sensitive_tokens(val) if isinstance(val, str) else val)
+                for key, val in record.args.items()
+            }
         return True
 
 
