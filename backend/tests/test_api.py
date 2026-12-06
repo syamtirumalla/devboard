@@ -1101,6 +1101,65 @@ def test_websocket_token_never_appears_in_logs(client, make_user_headers, caplog
     assert "[REDACTED]" in caplog.text
 
 
+def test_token_masking_filter_preserves_uvicorn_access_args():
+    from uvicorn.logging import AccessFormatter
+
+    from main import TokenMaskingFilter
+
+    log_filter = TokenMaskingFilter()
+    raw_token = "abc_secret_jwt_payload"
+    record = logging.LogRecord(
+        name="uvicorn.access",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg='%s - "%s %s HTTP/%s" %d',
+        args=("127.0.0.1:54321", "GET", f"/ws/projects/1?token={raw_token}", "1.1", 101),
+        exc_info=None,
+    )
+
+    assert log_filter.filter(record) is True
+    assert isinstance(record.args, tuple)
+    assert len(record.args) == 5
+
+    formatter = AccessFormatter(
+        fmt='%(client_addr)s - "%(request_line)s" %(status_code)s',
+        use_colors=False,
+    )
+    formatted = formatter.format(record)
+    assert "[REDACTED]" in formatted
+    assert raw_token not in formatted
+
+    # Verify plain messages without args and dict-based args are masked cleanly too
+    plain_record = logging.LogRecord(
+        name="devboard.api",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="WS /ws/projects/1?token=plain_secret %%done",
+        args=(),
+        exc_info=None,
+    )
+    log_filter.filter(plain_record)
+    assert "plain_secret" not in plain_record.msg
+    assert "[REDACTED]" in plain_record.msg
+
+    dict_record = logging.LogRecord(
+        name="devboard.api",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="path=%(path)s?token=inline_secret &token=%(tok)s %%",
+        args={"path": "/ws/projects/1?token=dict_secret", "tok": "bare_secret"},
+        exc_info=None,
+    )
+    log_filter.filter(dict_record)
+    assert isinstance(dict_record.args, dict)
+    assert "inline_secret" not in dict_record.msg
+    assert dict_record.args["path"] == "/ws/projects/1?token=[REDACTED]"
+    assert dict_record.args["tok"] == "[REDACTED]"
+
+
 def test_demo_mode_disabled_refuses_demo_login(client, db_engine, monkeypatch):
     from sqlalchemy.orm import sessionmaker
 
