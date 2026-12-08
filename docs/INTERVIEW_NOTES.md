@@ -143,3 +143,17 @@ Plain-language explanations of the key engineering decisions made at each step.
 3. **Logging redaction filter (`TokenMaskingFilter`) as defense in depth**
    - *Decision:* Attach a `logging.Filter` across `devboard.api`, `uvicorn.access`, `uvicorn.error`, and `httpx` that masks `token=`, `access_token=`, `refresh_token=`, and `Bearer <token>` values to `[REDACTED]` in each string arg while preserving `record.args` tuple/dict structure (and never calling `record.getMessage()`).
    - *Why:* Even after moving the frontend to first-message WebSocket auth, old clients, bots, or manual tests might still hit `?token=...`, and `uvicorn.access` relies on `AccessFormatter` unpacking 5 positional elements from `record.args`. The earlier version collapsed `record.args = ()`, which passed pytest because `caplog` formats records directly via `%` instead of running Uvicorn's `AccessFormatter`, whereas every real Uvicorn access log in production failed to unpack 5 arguments until tuple/dict `record.args` preservation and an `AccessFormatter` regression test were added.
+
+---
+
+## Render Deployment Fixes (`fix/render-deploy`)
+
+1. **Startup seeding behind `SEED_ON_START` instead of a manual Render Shell step**
+   - *Decision:* Add `SEED_ON_START: bool = False` in `backend/config.py`, add `--on-start` mode to `backend/scripts/seed.py`, and wire `backend/Dockerfile` to execute `alembic upgrade head && python scripts/seed.py --on-start && uvicorn ...`.
+   - *Why:* Render's free web tier has no interactive shell or one-off job runner, so relying on manual post-deploy seeding leaves the deployed demo broken. Gating seeding behind `SEED_ON_START` keeps local/custom environments clean while making Render Blueprint deploys self-bootstrapping, with the deliberate tradeoff that `demo@devboard.app`'s workspace resets to its clean state whenever a spun-down container cold-starts or redeploys.
+2. **Failing fast if `RENDER` is set with a SQLite `DATABASE_URL`**
+   - *Decision:* Add a Pydantic `model_validator` in `backend/config.py` that raises a `ValueError` when the `RENDER` environment variable is active and `DATABASE_URL` starts with `sqlite`.
+   - *Why:* Render containers run on ephemeral filesystems; accidentally booting with `sqlite:///./devboard.db` would appear to work at deploy time and silently wipe all user data on every restart. Rejecting SQLite at startup turns a silent data-loss bug into an immediate, diagnosable deploy error.
+3. **Auto-generated `DEMO_USER_PASSWORD` and explicit blueprint flags in `render.yaml`**
+   - *Decision:* Set `DEMO_MODE: "true"`, `SEED_ON_START: "true"`, `DEMO_USER_PASSWORD` with `generateValue: true`, and keep `CORS_ORIGINS` as `sync: false` inside `render.yaml`.
+   - *Why:* Even though public visitors log in through `POST /auth/demo`, having `generateValue: true` avoids deploying a predictable default password onto a public `POST /auth/login` endpoint while letting Render inject a unique per-deploy password, and `sync: false` forces setting the actual Vercel frontend origin on blueprint setup instead of leaving localhost defaults.
