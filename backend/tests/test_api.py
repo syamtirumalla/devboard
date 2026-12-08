@@ -1345,3 +1345,40 @@ def test_seed_on_start_flag(db_engine, db_session, monkeypatch):
     seed_idx = dockerfile.index("python scripts/seed.py --on-start")
     uvicorn_idx = dockerfile.index("uvicorn main:app")
     assert mig_idx < seed_idx < uvicorn_idx
+
+
+def test_refuses_sqlite_when_render_env_is_set(monkeypatch):
+    from pydantic import ValidationError
+
+    from config import Settings
+
+    valid_secret = "a-sufficiently-long-secret-key-for-testing-32chars"
+
+    # Subprocess startup with RENDER=true and default/explicit SQLite URL refuses to start
+    proc = _import_main_in_subprocess(
+        {
+            "SECRET_KEY": valid_secret,
+            "RENDER": "true",
+            "DATABASE_URL": "sqlite:///./devboard.db",
+        }
+    )
+    assert proc.returncode != 0
+    assert "SQLite" in proc.stderr
+    assert "Render" in proc.stderr
+
+    # Direct Settings instantiation fails with SQLite when RENDER is set
+    monkeypatch.setenv("RENDER", "true")
+    with pytest.raises(ValidationError, match="SQLite"):
+        Settings(
+            _env_file=None,
+            SECRET_KEY=valid_secret,
+            DATABASE_URL="sqlite:///./devboard.db",
+        )
+
+    # PostgreSQL URL is accepted even when RENDER=true
+    pg_settings = Settings(
+        _env_file=None,
+        SECRET_KEY=valid_secret,
+        DATABASE_URL="postgresql+psycopg://user:pass@host:5432/devboard",
+    )
+    assert pg_settings.DATABASE_URL.startswith("postgresql")
