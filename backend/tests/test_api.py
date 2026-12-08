@@ -1304,3 +1304,44 @@ def test_demo_user_cannot_change_roles_remove_members_or_delete_others_data(
 
     del_proj = client.delete(f"/projects/{other_pid}", headers=demo_hdr)
     assert del_proj.status_code == 403
+
+
+def test_seed_on_start_flag(db_engine, db_session, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+
+    assert settings.SEED_ON_START is False
+
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)
+    monkeypatch.setattr(seed_script, "SessionLocal", TestingSession)
+
+    # Default SEED_ON_START=False -> --on-start skips seeding
+    assert seed_script.seed_if_enabled() is False
+    seed_script.main(["--on-start"])
+    assert (
+        db_session.query(models.User)
+        .filter(models.User.email == seed_script.DEMO_EMAIL)
+        .first()
+        is None
+    )
+
+    # SEED_ON_START=True -> --on-start seeds idempotently
+    monkeypatch.setattr(settings, "SEED_ON_START", True)
+    assert seed_script.seed_if_enabled() is True
+    assert (
+        db_session.query(models.User)
+        .filter(models.User.email == seed_script.DEMO_EMAIL)
+        .first()
+        is not None
+    )
+    assert db_session.query(models.Project).count() == 3
+
+    # Re-running remains idempotent
+    seed_script.main(["--on-start"])
+    assert db_session.query(models.Project).count() == 3
+
+    # Dockerfile runs migrations -> conditional seed -> uvicorn in order
+    dockerfile = (BACKEND_DIR / "Dockerfile").read_text(encoding="utf-8")
+    mig_idx = dockerfile.index("alembic upgrade head")
+    seed_idx = dockerfile.index("python scripts/seed.py --on-start")
+    uvicorn_idx = dockerfile.index("uvicorn main:app")
+    assert mig_idx < seed_idx < uvicorn_idx

@@ -9,6 +9,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 import models  # noqa: E402
+from config import settings  # noqa: E402
 from database import SessionLocal  # noqa: E402
 from routers.auth import hash_password  # noqa: E402
 
@@ -174,5 +175,22 @@ def seed_demo_data() -> None:
         db.close()
 
 
-if __name__ == "__main__":
+def seed_if_enabled() -> bool:
+    if not settings.SEED_ON_START:
+        print("SEED_ON_START is false; skipping startup seed.")
+        return False
     seed_demo_data()
+    return True
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if "--on-start" in args:
+        seed_if_enabled()
+    else:
+        seed_demo_data()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
