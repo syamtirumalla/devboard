@@ -122,8 +122,9 @@ Templates are provided in [backend/.env.example](backend/.env.example) and [fron
 | Backend | `RATE_LIMIT_LOGIN` | Login rate limit (default `10/minute`) |
 | Backend | `RATE_LIMIT_REGISTER` | Registration rate limit (default `5/minute`) |
 | Backend | `RATE_LIMIT_DEMO` | Demo login rate limit (default `5/minute`) |
-| Backend | `DEMO_MODE` | Enable `POST /auth/demo` for `demo@devboard.app` (`false` by default; `true` in `docker-compose.yml`) |
-| Seed script | `DEMO_USER_PASSWORD` | Password assigned to `demo@devboard.app` by `scripts/seed.py` (default `demo1234`) |
+| Backend | `DEMO_MODE` | Enable `POST /auth/demo` for `demo@devboard.app` (`false` by default; `true` in `docker-compose.yml` and `render.yaml`) |
+| Backend | `SEED_ON_START` | Run idempotent `scripts/seed.py --on-start` before API startup (`false` by default; `true` in `render.yaml`) |
+| Seed script | `DEMO_USER_PASSWORD` | Password assigned to `demo@devboard.app` by `scripts/seed.py` (default `demo1234`; auto-generated in `render.yaml`) |
 | Frontend | `VITE_API_URL` | Backend base URL; required in production builds (throws if missing) |
 
 ---
@@ -173,4 +174,4 @@ See [DEPLOY.md](DEPLOY.md) for Render (`render.yaml`) + Vercel (`frontend/vercel
 
 - **Single-instance WebSocket rooms & rate limits:** `ProjectConnectionManager` stores active WebSockets in process memory (`dict[int, set[WebSocket]]`), and `slowapi` uses in-memory storage by default. Scaling across multiple backend instances or Uvicorn workers would require a Redis pub/sub broker for WebSocket fan-out and a Redis backend for `slowapi`.
 - **Browser token storage & WebSocket auth:** Access and refresh tokens are stored in `localStorage` rather than `HttpOnly` cookies so the Vercel frontend and Render backend work reliably cross-origin without third-party cookie restrictions; any XSS vulnerability could read those tokens. On WebSockets, the browser client sends `{ "type": "auth", "token": ... }` as the first frame after `onopen` (and the server accepts the upgrade before closing with `1008` if unauthenticated) so tokens never appear in URLs or server access logs, while any legacy `?token=` query parameters or `Bearer` tokens are masked to `[REDACTED]` by `TokenMaskingFilter`.
-- **Free-tier hosting constraints:** Render's free web tier spins down after 15 minutes of inactivity (causing ~1 minute cold starts), and Render's free PostgreSQL databases expire after 30 days.
+- **Free-tier hosting constraints & demo data resets:** Render's free web tier spins down after 15 minutes of inactivity (causing ~1 minute cold starts). Because `render.yaml` enables `SEED_ON_START=true`, idempotent startup seeding resets `demo@devboard.app`'s projects, tasks, and activities whenever the server wakes from spin-down or redeploys. Additionally, Render's free PostgreSQL database expires after 30 days (with a 14-day grace period to upgrade before permanent deletion per [Render's Free Tier documentation](https://render.com/docs/free)).

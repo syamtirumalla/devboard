@@ -1,8 +1,9 @@
 import json
+import os
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -39,6 +40,7 @@ class Settings(BaseSettings):
     RATE_LIMIT_REGISTER: str = "5/minute"
     RATE_LIMIT_DEMO: str = "5/minute"
     DEMO_MODE: bool = False
+    SEED_ON_START: bool = False
 
     @field_validator("SECRET_KEY")
     @classmethod
@@ -69,6 +71,17 @@ class Settings(BaseSettings):
                 return [str(origin).strip() for origin in parsed if str(origin).strip()]
             return [origin.strip() for origin in raw.split(",") if origin.strip()]
         return v
+
+    @model_validator(mode="after")
+    def forbid_sqlite_on_render(self) -> "Settings":
+        render_env = os.getenv("RENDER", "").strip().lower()
+        is_render = render_env not in ("", "0", "false", "no", "off")
+        if is_render and self.DATABASE_URL.strip().lower().startswith("sqlite"):
+            raise ValueError(
+                "DATABASE_URL cannot use SQLite when running on Render "
+                "(RENDER env var is set); configure PostgreSQL instead."
+            )
+        return self
 
 
 settings = Settings()

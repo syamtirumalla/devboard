@@ -28,7 +28,11 @@ services:
       - key: RATE_LIMIT_DEMO
         value: 5/minute
       - key: DEMO_MODE
-        value: "false"
+        value: "true"
+      - key: SEED_ON_START
+        value: "true"
+      - key: DEMO_USER_PASSWORD
+        generateValue: true
 
 databases:
   - name: devboard-db

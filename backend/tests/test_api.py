@@ -1304,3 +1304,81 @@ def test_demo_user_cannot_change_roles_remove_members_or_delete_others_data(
 
     del_proj = client.delete(f"/projects/{other_pid}", headers=demo_hdr)
     assert del_proj.status_code == 403
+
+
+def test_seed_on_start_flag(db_engine, db_session, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+
+    assert settings.SEED_ON_START is False
+
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)
+    monkeypatch.setattr(seed_script, "SessionLocal", TestingSession)
+
+    # Default SEED_ON_START=False -> --on-start skips seeding
+    assert seed_script.seed_if_enabled() is False
+    seed_script.main(["--on-start"])
+    assert (
+        db_session.query(models.User)
+        .filter(models.User.email == seed_script.DEMO_EMAIL)
+        .first()
+        is None
+    )
+
+    # SEED_ON_START=True -> --on-start seeds idempotently
+    monkeypatch.setattr(settings, "SEED_ON_START", True)
+    assert seed_script.seed_if_enabled() is True
+    assert (
+        db_session.query(models.User)
+        .filter(models.User.email == seed_script.DEMO_EMAIL)
+        .first()
+        is not None
+    )
+    assert db_session.query(models.Project).count() == 3
+
+    # Re-running remains idempotent
+    seed_script.main(["--on-start"])
+    assert db_session.query(models.Project).count() == 3
+
+    # Dockerfile runs migrations -> conditional seed -> uvicorn in order
+    dockerfile = (BACKEND_DIR / "Dockerfile").read_text(encoding="utf-8")
+    mig_idx = dockerfile.index("alembic upgrade head")
+    seed_idx = dockerfile.index("python scripts/seed.py --on-start")
+    uvicorn_idx = dockerfile.index("uvicorn main:app")
+    assert mig_idx < seed_idx < uvicorn_idx
+
+
+def test_refuses_sqlite_when_render_env_is_set(monkeypatch):
+    from pydantic import ValidationError
+
+    from config import Settings
+
+    valid_secret = "a-sufficiently-long-secret-key-for-testing-32chars"
+
+    # Subprocess startup with RENDER=true and default/explicit SQLite URL refuses to start
+    proc = _import_main_in_subprocess(
+        {
+            "SECRET_KEY": valid_secret,
+            "RENDER": "true",
+            "DATABASE_URL": "sqlite:///./devboard.db",
+        }
+    )
+    assert proc.returncode != 0
+    assert "SQLite" in proc.stderr
+    assert "Render" in proc.stderr
+
+    # Direct Settings instantiation fails with SQLite when RENDER is set
+    monkeypatch.setenv("RENDER", "true")
+    with pytest.raises(ValidationError, match="SQLite"):
+        Settings(
+            _env_file=None,
+            SECRET_KEY=valid_secret,
+            DATABASE_URL="sqlite:///./devboard.db",
+        )
+
+    # PostgreSQL URL is accepted even when RENDER=true
+    pg_settings = Settings(
+        _env_file=None,
+        SECRET_KEY=valid_secret,
+        DATABASE_URL="postgresql+psycopg://user:pass@host:5432/devboard",
+    )
+    assert pg_settings.DATABASE_URL.startswith("postgresql")
